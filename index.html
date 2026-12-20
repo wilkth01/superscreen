@@ -888,7 +888,16 @@ body.night #time { font-size: 9rem; }
         if (tm > now && (!current || c.label !== current.name) && (!next || tm < Date.parse(next.start))) next = { name: c.label, start: c.startDate, major: MAJORS.test(c.label || '') };
       });
       if (next && Date.parse(next.start) - now > 21 * 86400000) next = null;
-      return { show: !!(current || next), current: current, next: next };
+      if (next || current) return { show: true, current: current, next: next };
+      // Between seasons the default scoreboard still lists last season; ask for the next 3 weeks by date
+      var ymd8 = function (t) { var x = new Date(t); return '' + x.getFullYear() + ('0' + (x.getMonth() + 1)).slice(-2) + ('0' + x.getDate()).slice(-2); };
+      return getJson(ESPN + 'golf/pga/scoreboard?dates=' + ymd8(now) + '-' + ymd8(now + 21 * 86400000)).then(function (j) {
+        (j.events || []).forEach(function (e2) {
+          var tm = Date.parse(e2.date);
+          if (tm > now && (!next || tm < Date.parse(next.start))) next = { name: e2.name, start: e2.date, major: MAJORS.test(e2.name || '') };
+        });
+        return { show: !!next, current: null, next: next };
+      }).catch(function () { return { show: false, current: null, next: null }; });
     });
   }
   function merged() {
