@@ -156,6 +156,11 @@ main { flex: 1 1 auto; display: flex; min-height: 0; padding: 0 1.2rem 0.3rem; }
 .team .hd .pill { margin-left: 0.6rem; flex: 0 0 auto; }
 .team .ln { font-size: 1.65rem; line-height: 1.25; }
 .team .sc { font-weight: 700; }
+/* One-line rows (places, forecast days): wrap to two lines only when they don't fit */
+.team.one { margin-bottom: 0.45rem; }
+.team.one .hd { flex-wrap: wrap; align-items: baseline; }
+.team.one .nm + .nm { margin-left: auto; padding-left: 1rem; white-space: nowrap; }
+.team .w { font-weight: 400; }
 
 .fc { display: flex; flex: 1 1 auto; min-height: 0; }
 .fc .col {
@@ -629,6 +634,9 @@ body.night #time { font-size: 9rem; }
     var b = sportBits(it);
     return '<div class="team"><div class="hd"><span class="nm">' + esc(it.team) + '</span>' + b.pill + '</div><div class="ln">' + b.line + '</div></div>';
   }
+  function placesList(d) {
+    return (Array.isArray(d.places) ? d.places : []).filter(function (pl) { return pl && !pl.error && pl.current && pl.name; });
+  }
   function golfNextRow(g) {
     return { team: 'PGA Tour golf', date: g.next.start, state: 'pre',
       html: 'Next: ' + esc(g.next.name) + (g.next.major ? ' (a major)' : '') + ', starts ' + esc(relDay(new Date(g.next.start), true)) };
@@ -678,6 +686,16 @@ body.night #time { font-size: 9rem; }
         }).join('');
         info.push({ type: 'info', kind: 'weather', html: head(UI.weather(), 'Forecast') + '<div class="fc">' + cols + '</div>' });
       }
+    }
+
+    // Other places: one compact card (rows spill onto a second card if they don't fit)
+    var places = placesList(d);
+    if (places.length) {
+      info.push({ type: 'info', kind: 'weather', place: places[0].name, keys: places.map(function (pl) { return pl.name; }), head: head(UI.weather(), 'Other places'), rows: places.map(function (pl) {
+        var c = wx(pl.current.code, pl.current.isDay);
+        return '<div class="team one"><div class="hd sp"><span class="nm"><span class="ico">' + wxIcon(c.k) + '</span>' + esc(pl.name) + '</span>'
+          + '<span class="nm">' + pl.current.temp + '° <span class="w">' + esc(c.w) + '</span></span></div></div>';
+      }) });
     }
 
     var g = d.golf;
@@ -762,12 +780,14 @@ body.night #time { font-size: 9rem; }
     }
     // Too much for one card? Move the extra rows onto a new card right after this one.
     if (rows && rows.length > 1) {
-      var spill = [];
+      var spill = [], keys = slide.keys ? slide.keys.slice(0, rows.length) : null, spillKeys = [];
       while (el.scrollHeight > el.clientHeight + 2 && rows.length > 1) {
         spill.unshift(rows.pop());
+        if (keys) spillKeys.unshift(keys.pop());
         el.innerHTML = (slide.head || '') + rows.join('');
       }
-      if (spill.length) state.slides.splice(state.slideIdx + 1, 0, { type: 'info', kind: slide.kind, head: slide.head, rows: spill });
+      if (spill.length) state.slides.splice(state.slideIdx + 1, 0, { type: 'info', kind: slide.kind, head: slide.head, rows: spill,
+        keys: keys ? spillKeys : null, place: keys ? spillKeys[0] : slide.place });
     }
     done(true);
   }
@@ -966,6 +986,11 @@ body.night #time { font-size: 9rem; }
 
   /* ---------------- demo data (when no api= in the address) ---------------- */
   function ymd(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  function demoDaily(hi, lo) {
+    var t = startOfDay(new Date()), out = [];
+    for (var i = 0; i < 5; i++) out.push({ date: ymd(addDays(t, i)), code: [3, 2, 61, 0, 1][i], hi: hi + i - 2, lo: lo + (i % 2), pop: [10, 0, 70, 0, 20][i] });
+    return out;
+  }
   function demoData() {
     var t = startOfDay(new Date());
     function at(day, h, m) { var d = addDays(t, day); d.setHours(h, m || 0, 0, 0); return d.toISOString(); }
@@ -1008,6 +1033,13 @@ body.night #time { font-size: 9rem; }
             .map(function (r) { var x = r.split('|'); return { name: x[0], score: x[1], pos: x[2] }; }) } }
         : { show: true, current: null, next: { name: 'The Sentry', start: at(6, 12), major: false } },
       photos: { ids: [] },
+      places: [
+        { name: 'Central City', current: { temp: 36, code: 3, isDay: true, feels: 30, wind: 9 }, daily: demoDaily(42, 28) },
+        { name: 'Baden', current: { temp: 38, code: 61, isDay: true, feels: 33, wind: 7 }, daily: demoDaily(44, 31) },
+        { name: 'Havertown', current: { temp: 44, code: 2, isDay: true, feels: 41, wind: 6 }, daily: demoDaily(49, 35) },
+        { name: 'Myrtle Beach', current: { temp: 61, code: 0, isDay: true, feels: 61, wind: 11 }, daily: demoDaily(64, 48) },
+        { name: 'Cape Charles', current: { temp: 52, code: 1, isDay: true, feels: 49, wind: 14 }, daily: demoDaily(55, 41) }
+      ],
       messages: params.msg ? [params.msg] : []
     };
   }
@@ -1068,27 +1100,50 @@ body.night #time { font-size: 9rem; }
       } };
   }
 
+  // Blocks for one place's weather. The first block starts a new page (brk) after the home location.
+  function wxBlocks(w, place, brk) {
+    var out = [];
+    if (!(okObj(w) && w.current)) {
+      out.push({ place: place, brk: brk, html: '<div class="vblk ev">The weather for ' + esc(place) + ' isn’t available right now.</div>' });
+      return out;
+    }
+    var c = wx(w.current.code, w.current.isDay);
+    out.push({ place: place, brk: brk, html: '<div class="vblk"><div class="vcur"><div class="ic">' + wxIcon(c.k) + '</div><div><div class="big">' + w.current.temp + '°</div>'
+      + '<div class="sub"><b>' + esc(c.w) + '</b> right now</div><div class="sub">Feels like ' + w.current.feels + '°, wind ' + w.current.wind + ' mph</div></div></div></div>' });
+    (w.daily || []).forEach(function (day, i) {
+      var dt = new Date(day.date + 'T12:00:00'), cc = wx(day.code, true);
+      out.push({ place: place, html: '<div class="vblk"><div class="team one"><div class="hd sp"><span class="nm"><span class="ico">' + wxIcon(cc.k) + '</span>' + (i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : esc(dayName(dt)))
+        + ' <span class="w">' + esc(cc.w) + (day.pop != null && day.pop >= 10 ? ', ' + day.pop + '% chance' : '') + '</span></span>'
+        + '<span class="nm">High ' + day.hi + '°, low ' + day.lo + '°</span></div></div></div>' });
+    });
+    return out;
+  }
+
   function viewWeather(d) {
-    var blocks = [], w = d.weather, loc = setting('location_name', '');
+    var blocks = [], loc = setting('location_name', '') || 'Home';
     (Array.isArray(d.alerts) ? d.alerts : []).forEach(function (a) {
       var until = a.ends ? ' until ' + relDay(new Date(a.ends), true) + ' at ' + timeStr(new Date(a.ends)) : '';
       var desc = String(a.description || '').replace(/^\*\s*/, '').replace(/\s\*\s/g, ' ');
       if (desc.length > 320) desc = desc.slice(0, 317).replace(/\s+\S*$/, '') + '…';
-      blocks.push({ html: '<div class="vblk"><div class="valert"><b>Weather alert: ' + esc(a.event + until) + '</b>' + esc(desc) + '</div></div>' });
+      blocks.push({ place: loc, html: '<div class="vblk"><div class="valert"><b>Weather alert: ' + esc(a.event + until) + '</b>' + esc(desc) + '</div></div>' });
     });
-    if (okObj(w) && w.current) {
-      var c = wx(w.current.code, w.current.isDay);
-      blocks.push({ html: '<div class="vblk"><div class="vcur"><div class="ic">' + wxIcon(c.k) + '</div><div><div class="big">' + w.current.temp + '°</div>'
-        + '<div class="sub"><b>' + esc(c.w) + '</b> right now</div><div class="sub">Feels like ' + w.current.feels + '°, wind ' + w.current.wind + ' mph</div></div></div></div>' });
-      (w.daily || []).forEach(function (day, i) {
-        var dt = new Date(day.date + 'T12:00:00'), cc = wx(day.code, true);
-        blocks.push({ html: '<div class="vblk"><div class="team"><div class="hd sp"><span class="nm"><span class="ico">' + wxIcon(cc.k) + '</span>' + (i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : esc(dayName(dt))) + '</span>'
-          + '<span class="nm">High ' + day.hi + '°, low ' + day.lo + '°</span></div><div class="ln">' + esc(cc.w) + (day.pop != null && day.pop >= 10 ? ', ' + day.pop + '% chance' : '') + '</div></div></div>' });
-      });
-    } else {
-      blocks.push({ html: '<div class="vblk ev">The weather isn’t available right now.</div>' });
-    }
-    return { title: UI.weather().replace('<svg', '<svg class="ico"') + (loc ? esc(loc) + ' weather' : 'Weather'), blocks: blocks, prev: '‹ Previous page', next: 'Next page ›', label: pageLabel };
+    blocks = blocks.concat(wxBlocks(d.weather, loc, false));
+    var places = placesList(d);
+    places.forEach(function (pl) { blocks = blocks.concat(wxBlocks(pl, pl.name, true)); });
+    var names = [loc].concat(places.map(function (pl) { return pl.name; }));
+    var icon = UI.weather().replace('<svg', '<svg class="ico"');
+    return { title: icon + esc(loc) + ' weather', blocks: blocks, prev: '‹ Previous', next: 'Next ›',
+      titleFor: function (pg) { return icon + esc(blocks[pg.start].place) + ' weather'; },
+      startAt: function (pages, place) {
+        for (var i = 0; i < pages.length; i++) if (blocks[pages[i].start].place === place) return i;
+        return 0;
+      },
+      label: function (pg, i, n) {
+        if (names.length < 2) return pageLabel(pg, i, n);
+        var k = names.indexOf(blocks[pg.start].place);
+        var first = pg.start === 0 || blocks[pg.start - 1].place !== blocks[pg.start].place;
+        return 'Place ' + (k + 1) + ' of ' + names.length + (first ? '' : ', continued');
+      } };
   }
 
   function viewSports(d) {
@@ -1122,6 +1177,7 @@ body.night #time { font-size: 9rem; }
       var start = i, cont = blocks[i].cont || '', count = 0;
       body.innerHTML = cont;
       while (i < blocks.length) {
+        if (count > 0 && blocks[i].brk) break;
         body.insertAdjacentHTML('beforeend', blocks[i].html);
         if (count > 0 && body.scrollHeight > body.clientHeight + 2) { body.removeChild(body.lastElementChild); break; }
         i++; count++;
@@ -1135,6 +1191,7 @@ body.night #time { font-size: 9rem; }
     V.page = p;
     var pg = V.pages[p], blocks = V.spec.blocks;
     $('viewBody').innerHTML = pg.cont + blocks.slice(pg.start, pg.end).map(function (b) { return b.html; }).join('');
+    if (V.spec.titleFor) $('viewTitle').innerHTML = V.spec.titleFor(pg);
     $('viewLabel').textContent = V.spec.label(pg, p, V.pages.length);
     $('prevBtn').textContent = V.spec.prev; $('nextBtn').textContent = V.spec.next;
     $('prevBtn').className = 'btn' + (p > 0 ? '' : ' off');
@@ -1171,7 +1228,7 @@ body.night #time { font-size: 9rem; }
       V.spec = kind === 'calendar' ? viewCalendar(d) : kind === 'weather' ? viewWeather(d) : kind === 'golf' ? viewGolf(d) : viewSports(d);
       $('viewTitle').innerHTML = V.spec.title;
       V.pages = paginate(V.spec.blocks);
-      showPage(0);
+      showPage(V.spec.startAt && slide && slide.place ? V.spec.startAt(V.pages, slide.place) : 0);
     }
     bumpIdle();
   }
