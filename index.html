@@ -286,7 +286,7 @@ body.night #time { font-size: 9rem; }
   var STORE = 'superscreen-data-v1';
 
   var $ = function (id) { return document.getElementById(id); };
-  var state = { data: null, lastOk: 0, slides: [], slideIdx: -1, slideTimer: null, reloadToken: null, bandKey: '' };
+  var state = { data: null, lastOk: 0, slides: [], slideIdx: -1, slideTimer: null, reloadToken: null, bandKey: '', base: null, espn: null, espnBusy: false };
 
   /* ---------------- helpers ---------------- */
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
@@ -809,6 +809,126 @@ body.night #time { font-size: 9rem; }
   }
 
   /* ---------------- data loading ---------------- */
+  // ESPN refuses requests from Google's servers, so the frame asks ESPN itself.
+  // The backend sends the team list (sports.espn) and golf settings (golf.client).
+  var ESPN = 'https://site.api.espn.com/apis/site/v2/sports/';
+  var MAJORS = /masters tournament|pga championship|u\.?s\.? open|the open( championship)?$|open championship/i;
+  function getJson(u) {
+    return fetch(u, { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+  }
+  function scoreVal(v) {
+    if (v === null || v === undefined) return null;
+    if (typeof v === 'object') return v.displayValue !== undefined ? v.displayValue : (v.value !== undefined ? String(v.value) : null);
+    return String(v);
+  }
+  function espnTeam(t, min, max) {
+    var base = ESPN + t.source + '/teams/' + t.id, byId = {};
+    var nextEv = getJson(base).then(function (j) {
+      ((j.team && j.team.nextEvent) || []).forEach(function (ev) { byId[ev.id] = ev; });
+    }).catch(function () {});   // optional: catches bowl and playoff games
+    var sched = getJson(base + '/schedule').then(function (j) {
+      (j.events || []).forEach(function (ev) { byId[ev.id] = ev; });
+    });
+    return Promise.all([nextEv, sched]).then(function () {
+      var out = [];
+      Object.keys(byId).forEach(function (k) {
+        var ev = byId[k], comp = (ev.competitions || [])[0];
+        if (!comp || !comp.competitors) return;
+        var st = (comp.status && comp.status.type) || (ev.status && ev.status.type) || {};
+        var stt = st.state || 'pre', tm = Date.parse(ev.date);
+        if (stt !== 'in' && (tm < min || tm > max)) return;
+        var us = comp.competitors.filter(function (c) { return String(c.id || (c.team && c.team.id)) === String(t.id); })[0];
+        var them = comp.competitors.filter(function (c) { return c !== us; })[0];
+        if (!us || !them) return;
+        var done = stt === 'post' && st.completed !== false;
+        out.push({
+          team: t.label,
+          opponent: (them.team && (them.team.shortDisplayName || them.team.displayName)) || 'TBD',
+          homeAway: us.homeAway || '', date: ev.date, timeTBD: ev.timeValid === false, state: stt,
+          result: done ? (us.winner ? 'W' : (them.winner ? 'L' : 'T')) : null,
+          ourScore: scoreVal(us.score), theirScore: scoreVal(them.score),
+          detail: st.shortDetail || st.detail || ''
+        });
+      });
+      return out;
+    });
+  }
+  function golfNum(sc) { var v = String(sc || '').trim().toUpperCase(); if (v === 'E') return 0; var n = parseInt(v, 10); return isNaN(n) ? 999 : n; }
+  function espnGolf(cfg) {
+    return getJson(ESPN + 'golf/pga/scoreboard').then(function (d) {
+      var now = Date.now(), favs = (cfg.players || []).map(function (x) { return String(x).toLowerCase(); });
+      var ev = (d.events || [])[0], current = null;
+      if (ev) {
+        var comp = (ev.competitions || [])[0] || {};
+        var st = (ev.status && ev.status.type) || (comp.status && comp.status.type) || {};
+        var recent = now - Date.parse(ev.endDate || ev.date) < 2 * 86400000;
+        if (st.state === 'in' || (st.state === 'pre' && Date.parse(ev.date) - now < 4 * 86400000) || (st.state === 'post' && recent)) {
+          var scored = (comp.competitors || []).slice().sort(function (a, b) { return (a.order || 999) - (b.order || 999); })
+            .map(function (c) { return { name: (c.athlete && (c.athlete.displayName || c.athlete.fullName)) || '', score: String(c.score || ''), n: golfNum(c.score) }; })
+            .filter(function (p) { return p.name; });
+          var counts = {};
+          scored.forEach(function (p) { counts[p.n] = (counts[p.n] || 0) + 1; });
+          scored.forEach(function (p) {
+            var better = 0; scored.forEach(function (q) { if (q.n < p.n) better++; });
+            p.pos = (counts[p.n] > 1 ? 'T' : '') + (better + 1);
+          });
+          var pick = function (p) { return { pos: p.pos, name: p.name, score: p.score }; };
+          var extra = scored.filter(function (p, i) { return i >= 5 && favs.some(function (f) { return p.name.toLowerCase().indexOf(f) >= 0; }); }).slice(0, 2);
+          current = {
+            name: ev.name, major: MAJORS.test(ev.name || ''), state: st.state || 'pre',
+            detail: st.detail || st.shortDetail || '', start: ev.date, end: ev.endDate || ev.date,
+            leaders: st.state === 'pre' ? [] : scored.slice(0, 5).concat(extra).map(pick),
+            board: st.state === 'pre' ? [] : scored.slice(0, 30).map(pick)
+          };
+        }
+      }
+      var next = null;
+      ((d.leagues && d.leagues[0] && d.leagues[0].calendar) || []).forEach(function (c) {
+        var tm = Date.parse(c.startDate);
+        if (tm > now && (!current || c.label !== current.name) && (!next || tm < Date.parse(next.start))) next = { name: c.label, start: c.startDate, major: MAJORS.test(c.label || '') };
+      });
+      if (next && Date.parse(next.start) - now > 21 * 86400000) next = null;
+      return { show: !!(current || next), current: current, next: next };
+    });
+  }
+  function merged() {
+    var b = state.base;
+    if (!b) return b;
+    var d = {}; Object.keys(b).forEach(function (k) { d[k] = b[k]; });
+    var e = state.espn || {};
+    if (b.sports && Array.isArray(b.sports.espn)) {
+      d.sports = { items: (b.sports.items || []).concat(e.items || []), errors: (b.sports.errors || []).concat(e.errors || []) };
+    }
+    if (b.golf && b.golf.client) d.golf = b.golf.on ? (e.golf || { show: false }) : { show: false };
+    return d;
+  }
+  function loadEspn(force) {
+    var b = state.base;
+    if (!b || DEMO) return;
+    var teams = (b.sports && b.sports.espn) || [], golfCfg = b.golf && b.golf.client && b.golf.on ? b.golf : null;
+    if (!teams.length && !golfCfg) return;
+    if (!force && state.espn && Date.now() - state.espn.t < 10 * 60000) return;
+    if (state.espnBusy) return;
+    state.espnBusy = true;
+    var now = Date.now(), min = now - (b.sports.daysBack || 3) * 86400000, max = now + (b.sports.daysAhead || 10) * 86400000;
+    var items = [], errors = [], prev = state.espn || {};
+    var jobs = teams.map(function (t) {
+      return espnTeam(t, min, max).then(function (r) { items = items.concat(r); })
+        .catch(function (err) {
+          errors.push(t.label + ': ' + err.message);
+          (prev.items || []).forEach(function (it) { if (it.team === t.label) items.push(it); });   // keep the last good copy
+        });
+    });
+    var golf = prev.golf;
+    if (golfCfg) jobs.push(espnGolf(golfCfg).then(function (g) { golf = g; }).catch(function () {}));
+    Promise.all(jobs).then(function () {
+      state.espnBusy = false;
+      state.espn = { t: Date.now(), items: items, errors: errors, golf: golf };
+      try { localStorage.setItem(STORE + ':espn', JSON.stringify(state.espn)); } catch (e) {}
+      state.data = merged();
+      renderAll();
+    });
+  }
   function load() {
     if (DEMO) { state.data = demoData(); state.lastOk = Date.now(); renderAll(); return; }
     var url = API + (API.indexOf('?') < 0 ? '?' : '&') + 'key=' + encodeURIComponent(KEY) + '&t=' + Date.now();
@@ -817,17 +937,21 @@ body.night #time { font-size: 9rem; }
       var tok = d.settings && d.settings.reload_token;
       if (state.reloadToken !== null && tok !== undefined && String(tok) !== String(state.reloadToken)) { location.reload(); return; }
       if (tok !== undefined) state.reloadToken = tok;
-      state.data = d;
+      state.base = d;
+      state.data = merged();
       state.lastOk = Date.now();
       try { localStorage.setItem(STORE, JSON.stringify({ t: state.lastOk, d: d })); } catch (e) {}
       renderAll();
+      loadEspn(false);
     }).catch(function () { renderStatus(); });
   }
 
   function restoreCache() {
     try {
       var c = JSON.parse(localStorage.getItem(STORE) || 'null');
-      if (c && c.d) { state.data = c.d; state.lastOk = c.t; if (c.d.settings) state.reloadToken = c.d.settings.reload_token; }
+      var e = JSON.parse(localStorage.getItem(STORE + ':espn') || 'null');
+      if (e && e.t) state.espn = e;
+      if (c && c.d) { state.base = c.d; state.data = merged(); state.lastOk = c.t; if (c.d.settings) state.reloadToken = c.d.settings.reload_token; }
     } catch (e) {}
   }
 
