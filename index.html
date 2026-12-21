@@ -273,6 +273,35 @@ body.night #time { font-size: 9rem; }
   #agenda { flex: 0 0 50%; margin-right: 0; margin-bottom: 0.9rem; }
   #greeting { right: 1.2rem; white-space: normal; }
 }
+body.gameband #greeting { right: 21%; white-space: normal; }
+/* ---------- win celebration (full screen, team colours) ---------- */
+#cele { display: none; position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 50; overflow: hidden;
+  flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 4vh 5vw; }
+#cele.on { display: flex; }
+#cele .panel { position: relative; z-index: 2; padding: 2.2rem 3.2rem; border-radius: 1.6rem; max-width: 92vw; }
+#cele .big { font-size: calc(5.6rem * var(--topf)); font-weight: 800; line-height: 1.05; letter-spacing: 0.02em; position: relative; z-index: 2; }
+#cele .sub { font-size: 2.6rem; font-weight: 700; line-height: 1.25; margin-top: 1.6rem; position: relative; z-index: 2; color: #FFFFFF; }
+#cele .sub + .sub { margin-top: 0.6rem; font-weight: 400; }
+#cele .tap { position: absolute; bottom: 3vh; left: 0; right: 0; font-size: 1.6rem; color: #FFFFFF; z-index: 2; }
+#cele i { position: absolute; top: -6vh; width: 1.1rem; height: 2.2rem; border-radius: 0.2rem; z-index: 1;
+  animation: fall linear infinite; }
+#cele i.c { width: 1.4rem; height: 1.4rem; border-radius: 50%; }
+@keyframes fall { 0% { transform: translateY(0) rotate(0deg); } 100% { transform: translateY(115vh) rotate(540deg); } }
+@media (prefers-reduced-motion: reduce) { #cele i { display: none; } }
+/* ---------- voice notes ---------- */
+.voice { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; text-align: center; }
+.voice .mic { width: 7rem; height: 7rem; color: var(--gold); }
+.voice .vt { font-size: 2.6rem; font-weight: 700; margin-top: 0.8rem; line-height: 1.15; }
+.voice .vf { font-size: 2.2rem; margin-top: 0.3rem; }
+.voice .vh { font-size: 1.6rem; font-weight: 700; margin-top: 1.1rem; color: var(--gold); }
+.vnote { display: flex; align-items: center; cursor: pointer; padding: 0.7rem 0.9rem; border: 3px solid var(--line); border-radius: 1rem; margin-bottom: 0.8rem; }
+.vnote.playing { border-color: var(--gold); }
+.vnote .pb { flex: 0 0 auto; width: 4.6rem; height: 4.6rem; border-radius: 50%; background: var(--gold); color: #102033;
+  display: flex; align-items: center; justify-content: center; margin-right: 1.2rem; }
+.vnote .pb svg { width: 2.4rem; height: 2.4rem; }
+.vnote .who { font-size: 2.1rem; font-weight: 700; line-height: 1.2; }
+.vnote .when { font-size: 1.5rem; }
+.vnote .new { margin-left: 0.6rem; }
 </style>
 </head>
 <body>
@@ -296,6 +325,7 @@ body.night #time { font-size: 9rem; }
   <div id="viewBody"></div>
   <div id="viewFoot"><button class="btn" id="prevBtn"></button><div id="viewLabel"></div><button class="btn" id="nextBtn"></button></div>
 </div>
+<div id="cele" role="alert"></div>
 
 <script>
 (function () {
@@ -318,7 +348,7 @@ body.night #time { font-size: 9rem; }
   var STORE = 'superscreen-data-v1';
 
   var $ = function (id) { return document.getElementById(id); };
-  var state = { data: null, lastOk: 0, slides: [], slideIdx: -1, slideTimer: null, reloadToken: null, bandKey: '', base: null, espn: null, espnBusy: false };
+  var state = { data: null, lastOk: 0, slides: [], slideIdx: -1, slideTimer: null, reloadToken: null, bandKey: '', base: null, espn: null, espnBusy: false, audio: null, audioUrls: {}, playingId: null, celeTimer: null };
 
   /* ---------------- helpers ---------------- */
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
@@ -400,6 +430,9 @@ body.night #time { font-size: 9rem; }
     scores: svg('<g fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"><rect x="8" y="14" width="48" height="36" rx="6"/><line x1="32" y1="14" x2="32" y2="50"/></g><g fill="currentColor"><rect x="16" y="24" width="9" height="16" rx="2"/><rect x="39" y="24" width="9" height="16" rx="2"/></g>'),
     golf: svg('<g stroke="currentColor" stroke-width="4" stroke-linecap="round"><line x1="24" y1="8" x2="24" y2="52"/></g><path d="M26 9L48 18L26 27Z" fill="currentColor"/><ellipse cx="32" cy="54" rx="18" ry="5" fill="none" stroke="currentColor" stroke-width="4"/>'),
     weather: function () { return svg(sun(23, 22, 8) + cloud(4, 6)); },
+    mic: svg('<g fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"><rect x="22" y="6" width="20" height="32" rx="10" fill="currentColor"/><path d="M14 30C14 41 22 48 32 48C42 48 50 41 50 30"/><line x1="32" y1="48" x2="32" y2="58"/><line x1="22" y1="58" x2="42" y2="58"/></g>'),
+    play: svg('<path d="M18 10L54 32L18 54Z" fill="currentColor"/>'),
+    stop: svg('<rect x="14" y="14" width="36" height="36" rx="4" fill="currentColor"/>'),
     alert: svg('<path d="M32 6L60 56H4Z" fill="#102033"/><rect x="29" y="22" width="6" height="18" rx="2" fill="#FFD54A"/><circle cx="32" cy="47" r="3.5" fill="#FFD54A"/>')
   };
 
@@ -446,6 +479,7 @@ body.night #time { font-size: 9rem; }
       // Scatter motifs over the right part of the sky, above the ridgeline
       var narrow = W < 1300;   // portrait: keep motifs clear of the greeting
       var n = narrow ? 2 : Math.max(5, Math.round(W / 230)), x0 = W * (narrow ? 0.84 : 0.5);
+      if (t.x0) { x0 = W * t.x0; n = narrow ? 1 : 3; }
       for (var i = 0; i < n; i++) {
         var x = x0 + (W - x0 - 30) * (i + 0.5) / n;
         var y = i % 2 ? 44 : 26;
@@ -505,17 +539,225 @@ body.night #time { font-size: 9rem; }
     iconColors(light);
   }
 
+  /* ---------------- game day: team colours, countdown, live score ---------------- */
+  // Dark team colour behind white text, with the team's bright colour as the accent (all >= 6:1 contrast).
+  function teamStyle(label) {
+    var l = String(label || '');
+    if (/steelers/i.test(l)) return { bg: '#101820', accent: '#FFB612' };
+    if (/pirates/i.test(l)) return { bg: '#1B1A17', accent: '#FDB827' };
+    if (/penn state/i.test(l)) return { bg: '#041E42', accent: '#FFFFFF' };
+    if (/pitt|upj|johnstown/i.test(l)) return { bg: '#003594', accent: '#FFB81C' };
+    return { bg: '#102033', accent: '#FFD54A' };
+  }
+  function sportsItems() { var sp = state.data && state.data.sports; return okObj(sp) && Array.isArray(sp.items) ? sp.items : []; }
+  function untilWords(ms) {
+    var m = Math.round(ms / 60000);
+    if (m <= 1) return 'starting now';
+    if (m < 60) return 'in ' + m + ' minutes';
+    var h = Math.floor(m / 60), r = m % 60;
+    if (h >= 2) return 'in about ' + (r >= 45 ? (h + 1) : r >= 15 ? h + '½' : h) + ' hours';
+    return 'in 1 hour' + (r >= 5 ? ' ' + r + ' minutes' : '');
+  }
+  function vsWord(it) { return it.homeAway === 'away' ? ' at ' : ' vs. '; }
+  // Today's games: a live one first, then the next to start. Several today: take turns every 20 seconds.
+  function gameDay(now) {
+    var live = [], soon = [];
+    sportsItems().forEach(function (it) {
+      if (!it.date || !it.opponent) return;
+      var t = new Date(it.date);
+      if (it.state === 'in') live.push(it);
+      else if (it.state === 'pre' && sameDay(t, now) && t.getTime() > now.getTime() - 3 * 3600000) soon.push(it);
+    });
+    soon.sort(function (a, b) { return new Date(a.date) - new Date(b.date); });
+    var list = live.length ? live : soon;
+    if (!list.length) return null;
+    var it = list[Math.floor(now.getTime() / 20000) % list.length];
+    var text;
+    if (it.state === 'in') {
+      text = 'Live: ' + it.team + ' ' + (it.ourScore || '0') + ', ' + it.opponent + ' ' + (it.theirScore || '0') + (it.detail ? ', ' + it.detail : '');
+    } else {
+      var t = new Date(it.date);
+      text = 'Game day: ' + it.team + vsWord(it) + it.opponent + (it.timeTBD ? ', time to be announced' : ', ' + timeStr(t) + ', ' + untilWords(t - now));
+    }
+    return { it: it, live: it.state === 'in', text: text };
+  }
+  function gameTheme(team) {
+    var c = teamStyle(team);
+    return { sky: [c.bg, c.bg], m: [star], c: [c.accent, '#FFFFFF'], x0: 0.8 };
+  }
+  // Shrink the band text a step at a time when it doesn't fit (long team names on narrow screens)
+  function fitGreeting() {
+    var el = $('greeting');
+    el.style.fontSize = '';
+    var f = 1;
+    while ((el.scrollWidth > el.clientWidth + 2 || el.scrollHeight > el.clientHeight + 2) && f > 0.7) { f -= 0.06; el.style.fontSize = 'calc(1.85rem * var(--topf) * ' + f.toFixed(2) + ')'; }
+  }
+
   function renderBand() {
     var now = new Date();
     var chosen = String(setting('theme', 'auto')).toLowerCase();
     var name = THEMES[chosen] ? chosen : autoTheme(now);
-    var key = name + '|' + document.body.className;
-    if (key !== state.bandKey) { $('bandArt').innerHTML = bandSvg(THEMES[name]); state.bandKey = key; }
     var names = setting('greeting_names', '');
     var msgs = state.data && Array.isArray(state.data.messages) ? state.data.messages : [];
     var h = now.getHours();
-    var greet = holidayGreeting(name, now) || (h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening');
-    $('greeting').textContent = msgs.length && msgs[0].length <= 40 ? msgs[0] : greet + (names ? ', ' + names : '');
+    var holiday = holidayGreeting(name, now);
+    var gd = gameDay(now);
+    var msg = msgs.length && msgs[0].length <= 40 ? msgs[0] : null;
+    // Order: a live game, then a family message, then a holiday, then today's game, then the plain greeting
+    var useGame = gd && (gd.live || (!msg && !holiday));
+    var key = (useGame ? 'game:' + gd.it.team : name) + '|' + document.body.className;
+    document.body.classList.toggle('gameband', !!useGame);
+    if (key !== state.bandKey) { $('bandArt').innerHTML = bandSvg(useGame ? gameTheme(gd.it.team) : THEMES[name]); state.bandKey = key; }
+    var greet = holiday || (h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening');
+    $('greeting').textContent = useGame ? gd.text : msg ? msg : greet + (names ? ', ' + names : '');
+    fitGreeting();
+  }
+
+  /* ---------------- win celebration ---------------- */
+  function loadSet(k) { try { return JSON.parse(localStorage.getItem(k) || '{}') || {}; } catch (e) { return {}; } }
+  function saveSet(k, o) {
+    var cut = Date.now() - 45 * 86400000;
+    Object.keys(o).forEach(function (x) { if (o[x] < cut) delete o[x]; });
+    try { localStorage.setItem(k, JSON.stringify(o)); } catch (e) {}
+  }
+  function winScore(it) {
+    if (it.result === 'W' && it.ourScore != null && it.theirScore != null) return it.ourScore + '–' + it.theirScore;
+    var m = /^Won\s+(\d+)\s*-\s*(\d+)/i.exec(it.resultText || '');
+    return m ? m[1] + '–' + m[2] : '';
+  }
+  function isWin(it) { return it.state === 'post' && (it.result === 'W' || /^Won\b/i.test(it.resultText || '')); }
+  function pendingWins() {
+    var seen = loadSet('superscreen-celebrated'), now = Date.now();
+    return sportsItems().filter(function (it) {
+      var t = Date.parse(it.date);
+      return isWin(it) && it.opponent && now - t < 30 * 3600000 && now - t > 0 && !seen[it.team + '|' + it.date];
+    });
+  }
+  function teamParts(label) {
+    var m = /^(Pitt-Johnstown|UPJ|Pitt|Penn State)\s+(.*)$/i.exec(label || '');
+    return m ? { school: m[1], sport: m[2] } : { school: label || '', sport: '' };
+  }
+  function maybeCelebrate() {
+    if (DEMO && !params.cele) return;
+    if (String(setting('celebrations', 'on')).toLowerCase() === 'off') return;
+    if (V.open || $('cele').className === 'on' || document.body.classList.contains('night')) return;
+    if (new Date().getHours() < 7) return;
+    var wins = pendingWins();
+    if (!wins.length) return;
+    var seen = loadSet('superscreen-celebrated');
+    wins.forEach(function (it) { seen[it.team + '|' + it.date] = Date.now(); });
+    saveSet('superscreen-celebrated', seen);
+    showCelebration(wins.slice(0, 4));
+  }
+  function showCelebration(wins) {
+    var first = teamParts(wins[0].team), st = teamStyle(wins[0].team);
+    var school = first.school, plural = /s$/i.test(school) && !/state$/i.test(school);
+    var el = $('cele');
+    el.style.background = st.bg;
+    var html = '<div class="panel" style="background:' + st.bg + '"><div class="big" style="color:' + st.accent + '">' + esc(school.toUpperCase()) + (plural ? ' WIN!' : ' WINS!') + '</div>';
+    wins.forEach(function (it, i) {
+      var p = teamParts(it.team), sc = winScore(it);
+      var line = (i === 0 ? (p.sport ? p.sport + ': ' : '') : it.team + ': ') + 'beat ' + it.opponent + (sc ? ', ' + sc : '');
+      html += '<div class="sub">' + esc(line) + '</div>';
+    });
+    html += '</div>';
+    // Confetti in the team's colours
+    for (var k = 0; k < 36; k++) {
+      var c = k % 3 === 0 ? '#FFFFFF' : st.accent === '#FFFFFF' ? '#9EC9FF' : st.accent;
+      html += '<i class="' + (k % 4 === 0 ? 'c' : '') + '" style="left:' + ((k * 37) % 100) + 'vw;background:' + c
+        + ';animation-duration:' + (5 + (k % 7) * 0.9).toFixed(1) + 's;animation-delay:-' + ((k * 1.7) % 8).toFixed(1) + 's"></i>';
+    }
+    html += '<div class="tap"><span class="panel" style="background:' + st.bg + ';padding:0.4rem 1.2rem">Tap anywhere to go back</span></div>';
+    el.innerHTML = html;
+    el.className = 'on';
+    clearTimeout(state.celeTimer);
+    state.celeTimer = setTimeout(hideCelebration, 3 * 60 * 1000);
+  }
+  function hideCelebration() {
+    clearTimeout(state.celeTimer);
+    $('cele').className = ''; $('cele').innerHTML = '';
+  }
+
+  /* ---------------- family voice notes ---------------- */
+  function voiceNotes(d) {
+    var v = d && d.voice, today = ymd(new Date()), cut = Date.now() - 30 * 86400000;
+    var list = okObj(v) && Array.isArray(v.notes) ? v.notes : [];
+    return list.filter(function (n) {
+      if (!n || !n.id || n.playable === false) return false;
+      if (n.playOn) return n.playOn <= today && Date.parse(n.playOn + 'T12:00:00') > cut;
+      return Date.parse(n.created) > cut;
+    });
+  }
+  function playedSet() { return loadSet('superscreen-played'); }
+  function noteFrom(n) { return n.from ? 'from ' + n.from : 'from the family'; }
+  function noteWhen(n) { var d = n.playOn ? new Date(n.playOn + 'T12:00:00') : new Date(n.created); return relDay(d, true); }
+  // Fetch a note's sound through the script (the Drive folder stays private), ahead of time so a tap plays at once
+  function audioUrl(n) {
+    if (state.audioUrls[n.id]) return Promise.resolve(state.audioUrls[n.id]);
+    if (DEMO) { state.audioUrls[n.id] = demoBeep(); return Promise.resolve(state.audioUrls[n.id]); }
+    var url = API + (API.indexOf('?') < 0 ? '?' : '&') + 'key=' + encodeURIComponent(KEY) + '&audio=' + encodeURIComponent(n.id);
+    return fetch(url, { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
+      if (!j || !j.b64) throw new Error((j && j.error) || 'no audio');
+      var bin = atob(j.b64), bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      var mime = /m4a|mp4|aac/i.test(j.mime || '') ? 'audio/mp4' : (j.mime || 'audio/mpeg');
+      state.audioUrls[n.id] = URL.createObjectURL(new Blob([bytes], { type: mime }));
+      return state.audioUrls[n.id];
+    });
+  }
+  function prefetchVoice() {
+    var played = playedSet();
+    voiceNotes(state.data).filter(function (n) { return !played[n.id]; }).slice(0, 3).forEach(function (n) { audioUrl(n).catch(function () {}); });
+  }
+  function stopAudio() {
+    if (state.audio) { try { state.audio.pause(); } catch (e) {} }
+    state.playingId = null;
+    markPlaying();
+  }
+  function markPlaying() {
+    var els = document.querySelectorAll('.vnote');
+    for (var i = 0; i < els.length; i++) {
+      var on = els[i].getAttribute('data-vid') === state.playingId;
+      els[i].className = 'vnote' + (on ? ' playing' : '');
+      els[i].querySelector('.pb').innerHTML = on ? UI.stop : UI.play;
+      var w = els[i].querySelector('.when'), base = w.getAttribute('data-base');
+      w.textContent = on ? 'Playing… tap to stop' : base;
+    }
+  }
+  function playNote(id) {
+    var n = voiceNotes(state.data).filter(function (x) { return x.id === id; })[0];
+    if (!n) return;
+    if (state.playingId === id) { stopAudio(); return; }
+    stopAudio();
+    if (!state.audio) {
+      state.audio = new Audio();
+      state.audio.addEventListener('ended', function () { state.playingId = null; markPlaying(); });
+      state.audio.addEventListener('timeupdate', function () { bumpIdle(); });
+    }
+    state.playingId = id; markPlaying();
+    var p = playedSet(); p[id] = Date.now(); saveSet('superscreen-played', p);
+    audioUrl(n).then(function (u) {
+      if (state.playingId !== id) return;
+      state.audio.src = u;
+      var pr = state.audio.play();
+      if (pr && pr.catch) pr.catch(function () { state.playingId = null; markPlaying(); });
+    }).catch(function () {
+      if (state.playingId !== id) return;
+      state.playingId = null; markPlaying();
+      var w = document.querySelector('.vnote[data-vid="' + id + '"] .when');
+      if (w) w.textContent = 'This message didn’t load. Tap to try again.';
+    });
+  }
+  function viewVoice(d) {
+    var played = playedSet();
+    var blocks = voiceNotes(d).map(function (n) {
+      var base = esc(noteWhen(n));
+      return { html: '<div class="vblk"><div class="vnote" data-vid="' + esc(n.id) + '"><div class="pb">' + UI.play + '</div><div>'
+        + '<div class="who">Message ' + esc(noteFrom(n)) + (played[n.id] ? '' : '<span class="pill hot new">New</span>') + '</div>'
+        + '<div class="when" data-base="' + base + '">' + base + '</div></div></div></div>' };
+    });
+    if (!blocks.length) blocks.push({ html: '<div class="vblk ev">No voice messages right now.</div>' });
+    return { title: UI.mic.replace('<svg', '<svg class="ico"') + 'Voice messages', blocks: blocks, prev: '‹ Previous', next: 'Next ›', label: pageLabel };
   }
 
   function renderClock() {
@@ -693,6 +935,19 @@ body.night #time { font-size: 9rem; }
     var d = state.data || {};
     var info = [];
 
+    // Voice notes: a new one leads every round until someone plays it
+    var notes = voiceNotes(d), playedV = playedSet();
+    var fresh = notes.filter(function (n) { return !playedV[n.id]; });
+    var voiceCard = null;
+    if (fresh.length) {
+      info.push({ type: 'info', kind: 'voice', vid: fresh[0].id, html: '<div class="voice"><div class="mic">' + UI.mic + '</div>'
+        + '<div class="vt">New voice message' + (fresh.length > 1 ? 's' : '') + '</div><div class="vf">' + esc(fresh.length > 1 ? fresh.length + ' messages from the family' : noteFrom(fresh[0])) + '</div>'
+        + '<div class="vh">Tap to play</div></div>' });
+    } else if (notes.length) {
+      voiceCard = { type: 'info', kind: 'voice', html: '<div class="voice"><div class="mic">' + UI.mic + '</div><div class="vt">Voice messages</div>'
+        + '<div class="vf">' + esc('Latest ' + noteFrom(notes[0])) + '</div><div class="vh">Tap to listen again</div></div>' };
+    }
+
     var w = d.weather;
     if (okObj(w) && w.daily && w.daily.length) {
       var big = (parseFloat(setting('text_scale', 1)) || 1) > 1.15;
@@ -759,6 +1014,7 @@ body.night #time { font-size: 9rem; }
 
     var msgs = Array.isArray(d.messages) ? d.messages : [];
     msgs.forEach(function (m) { info.push({ type: 'info', html: '<div class="msg">' + esc(m) + '</div>' }); });
+    if (voiceCard) info.push(voiceCard);
 
     var photos = okObj(d.photos) && d.photos.ids ? d.photos.ids : [];
     if (DEMO) photos = ['demo1', 'demo2'];
@@ -996,10 +1252,11 @@ body.night #time { font-size: 9rem; }
       try { localStorage.setItem(STORE + ':espn', JSON.stringify(state.espn)); } catch (e) {}
       state.data = merged();
       renderAll();
+      maybeCelebrate();
     });
   }
   function load() {
-    if (DEMO) { state.data = demoData(); state.lastOk = Date.now(); renderAll(); return; }
+    if (DEMO) { state.data = demoData(); state.lastOk = Date.now(); renderAll(); maybeCelebrate(); return; }
     var url = API + (API.indexOf('?') < 0 ? '?' : '&') + 'key=' + encodeURIComponent(KEY) + '&t=' + Date.now();
     fetch(url, { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (d) {
       if (!d || !d.ok) throw new Error((d && d.error) || 'bad response');
@@ -1017,6 +1274,8 @@ body.night #time { font-size: 9rem; }
       try { localStorage.setItem(STORE, JSON.stringify({ t: state.lastOk, d: d })); } catch (e) {}
       renderAll();
       loadEspn(false);
+      prefetchVoice();
+      maybeCelebrate();
     }).catch(function () { renderStatus(); });
   }
 
@@ -1036,9 +1295,19 @@ body.night #time { font-size: 9rem; }
     for (var i = 0; i < 5; i++) out.push({ date: ymd(addDays(t, i)), code: [3, 2, 61, 0, 1][i], hi: hi + i - 2, lo: lo + (i % 2), pop: [10, 0, 70, 0, 20][i] });
     return out;
   }
+  // A short two-note chime for demo voice messages
+  function demoBeep() {
+    var rate = 8000, n = rate * 1.2, buf = new Uint8Array(44 + n), dv = new DataView(buf.buffer);
+    function str(o, t) { for (var i = 0; i < t.length; i++) buf[o + i] = t.charCodeAt(i); }
+    str(0, 'RIFF'); dv.setUint32(4, 36 + n, true); str(8, 'WAVEfmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+    dv.setUint32(24, rate, true); dv.setUint32(28, rate, true); dv.setUint16(32, 1, true); dv.setUint16(34, 8, true); str(36, 'data'); dv.setUint32(40, n, true);
+    for (var i = 0; i < n; i++) { var f = i < n / 2 ? 523 : 659; buf[44 + i] = 128 + Math.round(60 * Math.sin(2 * Math.PI * f * i / rate) * Math.min(1, (n - i) / 800)); }
+    return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+  }
   function demoData() {
     var t = startOfDay(new Date());
     function at(day, h, m) { var d = addDays(t, day); d.setHours(h, m || 0, 0, 0); return d.toISOString(); }
+    var soonGame = new Date(Date.now() + 2.5 * 3600000).toISOString();
     return {
       ok: true,
       settings: { greeting_names: 'Mom & Dad', location_name: 'Hometown', theme: params.theme || 'auto', contrast: params.contrast || 'dark', text_scale: params.scale || 1, night_hours: '' },
@@ -1070,7 +1339,12 @@ body.night #time { font-size: 9rem; }
         { team: 'UPJ Wrestling', opponent: 'West Liberty', homeAway: 'home', date: at(-2, 19), state: 'post', resultText: 'Won 26-17' },
         { team: 'Penn State Football', opponent: 'Kentucky', homeAway: '', date: at(4, 15, 30), state: 'pre' },
         { team: 'Penn State Wrestling', opponent: 'Iowa', homeAway: 'away', date: at(2, 20), state: 'pre' }
-      ] },
+      ].concat(params.gameday ? [{ team: 'Steelers', opponent: 'Panthers', homeAway: 'home', date: soonGame, state: 'pre' }] : [])
+       .concat(params.live ? [{ team: "Penn State Women's Basketball", opponent: 'Purdue', homeAway: 'home', date: new Date(Date.now() - 3600000).toISOString(), state: 'in', ourScore: '48', theirScore: '41', detail: '3rd quarter, 4:12' }] : [])
+       .concat(params.cele ? [{ team: "Pitt Women's Basketball", opponent: 'Duquesne', homeAway: 'home', date: new Date(Date.now() - 5 * 3600000).toISOString(), state: 'post', result: 'W', ourScore: '86', theirScore: '50' }] : []) },
+      voice: { notes: [
+        { id: 'demo-v1', from: 'Jack', created: new Date(Date.now() - 3600000).toISOString() },
+        { id: 'demo-v2', from: 'Seb', created: new Date(Date.now() - 2 * 86400000).toISOString() } ] },
       golf: params.golf ? { show: true, current: { name: 'Masters Tournament', major: true, state: 'in', detail: 'Round 3, in progress', start: at(-2, 8), leaders: [
           { pos: '1', name: 'Scottie Scheffler', score: '-11' }, { pos: 'T2', name: 'Rory McIlroy', score: '-9' }, { pos: 'T2', name: 'Xander Schauffele', score: '-9' },
           { pos: '4', name: 'Collin Morikawa', score: '-8' }, { pos: 'T5', name: 'Ludvig Åberg', score: '-7' }, { pos: 'T18', name: 'Jordan Spieth', score: '-3' } ],
@@ -1396,16 +1670,18 @@ body.night #time { font-size: 9rem; }
       showPhoto();
     } else {
       body.className = '';
-      V.spec = kind === 'calendar' ? viewCalendar(d) : kind === 'weather' ? viewWeather(d) : kind === 'golf' ? viewGolf(d) : viewSports(d);
+      V.spec = kind === 'calendar' ? viewCalendar(d) : kind === 'weather' ? viewWeather(d) : kind === 'golf' ? viewGolf(d) : kind === 'voice' ? viewVoice(d) : viewSports(d);
       $('viewTitle').innerHTML = V.spec.title;
       V.pages = paginate(V.spec.blocks);
       showPage(V.spec.startAt && slide && slide.place ? V.spec.startAt(V.pages, slide.place) : 0);
+      if (kind === 'voice' && slide && slide.vid) playNote(slide.vid);
     }
     bumpIdle();
   }
 
   function closeView() {
     clearTimeout(V.idle);
+    stopAudio();
     V.open = false; V.back = null; V.token = (V.token || 0) + 1;
     $('homeBtn').textContent = '‹ Home';
     $('view').className = '';
@@ -1416,6 +1692,7 @@ body.night #time { font-size: 9rem; }
 
   function step(dir) {
     if (!V.open) return;
+    if (V.kind === 'voice') stopAudio();
     if (V.kind === 'photos') { var n = V.photos.length; V.photoIdx = (V.photoIdx + dir + n) % n; showPhoto(); return; }
     var p = V.page + dir;
     if (p >= 0 && p < V.pages.length) showPage(p);
@@ -1425,8 +1702,12 @@ body.night #time { font-size: 9rem; }
   $('viewBody').addEventListener('click', function (e) {
     var el = e.target;
     while (el && el !== this && !(el.getAttribute && el.getAttribute('data-eid'))) el = el.parentNode;
-    if (el && el !== this && el.getAttribute('data-eid')) openGame(el.getAttribute('data-eid'), el.getAttribute('data-src'));
+    if (el && el !== this && el.getAttribute('data-eid')) { openGame(el.getAttribute('data-eid'), el.getAttribute('data-src')); return; }
+    var v = e.target;
+    while (v && v !== this && !(v.getAttribute && v.getAttribute('data-vid'))) v = v.parentNode;
+    if (v && v !== this && v.getAttribute('data-vid')) playNote(v.getAttribute('data-vid'));
   });
+  $('cele').addEventListener('click', function (e) { e.stopPropagation(); hideCelebration(); });
   $('prevBtn').addEventListener('click', function () { step(-1); });
   $('nextBtn').addEventListener('click', function () { step(1); });
   $('agenda').addEventListener('click', function () { openView('calendar'); });
@@ -1454,6 +1735,13 @@ body.night #time { font-size: 9rem; }
   setInterval(load, REFRESH_MS);
   setInterval(function () { renderClock(); renderBand(); }, 10000);
   setInterval(function () { renderAgenda(); renderStatus(); renderAlert(); }, 60000);
+  // During a game (or 20 minutes before one) check ESPN every 2 minutes instead of 10; look for wins to celebrate
+  setInterval(function () {
+    var now = Date.now();
+    var hot = sportsItems().some(function (it) { var t = Date.parse(it.date); return it.state === 'in' || (it.state === 'pre' && t - now < 20 * 60000 && now - t < 3 * 3600000); });
+    if (hot && (!state.espn || now - state.espn.t > 2 * 60000)) loadEspn(true);
+    maybeCelebrate();
+  }, 60000);
   // Fresh start every night at about 3:15 AM: picks up page updates and clears memory.
   setInterval(function () { var n = new Date(); if (n.getHours() === 3 && n.getMinutes() === 15 && Date.now() - startedAt > 5 * 60000) location.reload(); }, 50000);
   window.addEventListener('resize', function () { state.bandKey = ''; renderBand(); renderAgenda(); });
