@@ -1004,7 +1004,12 @@ body.night #time { font-size: 9rem; }
     fetch(url, { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (d) {
       if (!d || !d.ok) throw new Error((d && d.error) || 'bad response');
       var tok = d.settings && d.settings.reload_token;
-      if (state.reloadToken !== null && tok !== undefined && String(tok) !== String(state.reloadToken)) { location.reload(); return; }
+      if (state.reloadToken !== null && tok !== undefined && String(tok) !== String(state.reloadToken)) {
+        // Save the new data (and its token) first, or the reloaded page would see the old token and reload forever
+        try { localStorage.setItem(STORE, JSON.stringify({ t: Date.now(), d: d })); } catch (e) {}
+        location.reload();
+        return;
+      }
       if (tok !== undefined) state.reloadToken = tok;
       state.base = d;
       state.data = merged();
