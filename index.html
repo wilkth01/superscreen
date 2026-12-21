@@ -288,6 +288,43 @@ body.gameband #greeting { right: 21%; white-space: normal; }
 #cele i.c { width: 1.4rem; height: 1.4rem; border-radius: 50%; }
 @keyframes fall { 0% { transform: translateY(0) rotate(0deg); } 100% { transform: translateY(115vh) rotate(540deg); } }
 @media (prefers-reduced-motion: reduce) { #cele i { display: none; } }
+/* ---------- Christmas present: a one-time unwrapping show ---------- */
+#gift { display: none; position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 60; overflow: hidden; text-align: center; color: #FFFFFF;
+  background: radial-gradient(ellipse at 50% 45%, #1F3F78 0%, #0C1A33 70%, #070F1F 100%); }
+#gift.on { display: block; }
+#gift canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+#gift .rays { position: absolute; left: 50%; top: 55%; width: 170vmax; height: 170vmax; margin: -85vmax 0 0 -85vmax; border-radius: 50%; opacity: 0;
+  background: repeating-conic-gradient(rgba(255, 213, 74, 0.20) 0deg 7deg, rgba(255, 213, 74, 0) 7deg 18deg); transition: opacity 1.2s; animation: spin 40s linear infinite; }
+#gift .rays.on { opacity: 1; }
+#gift .rays.on.dim { opacity: 0.45; }
+@keyframes spin { to { transform: rotate(360deg); } }
+#gift .box { position: absolute; left: 50%; top: 56%; width: 40vmin; height: 40vmin; margin: -20vmin 0 0 -20vmin; cursor: pointer; }
+#gift .box svg { width: 100%; height: 100%; overflow: visible; }
+#gift .box.wobble { animation: wobble 2.6s ease-in-out infinite; }
+@keyframes wobble { 0%, 40%, 100% { transform: rotate(0deg) scale(1); } 8% { transform: rotate(-5deg) scale(1.04); } 16% { transform: rotate(5deg) scale(1.04); } 24% { transform: rotate(-3deg); } 32% { transform: rotate(2deg); } }
+#gift .box.shake { animation: shake 0.11s linear infinite; }
+@keyframes shake { 0% { transform: translate(-6px, 0) rotate(-4deg); } 50% { transform: translate(6px, -4px) rotate(4deg) scale(1.06); } 100% { transform: translate(-6px, 0) rotate(-4deg); } }
+#gift .box.gone { transition: transform 0.9s ease-in, opacity 0.9s; transform: scale(0.2) translateY(40vh); opacity: 0; }
+#gift #lid { transform-box: fill-box; transform-origin: 50% 100%; }
+#gift #lid.fly { transition: transform 1.3s cubic-bezier(0.15, 0.8, 0.3, 1); transform: translate(18vmin, -95vh) rotate(160deg); }
+#gift .top { position: absolute; left: 0; right: 0; top: 6vh; font-size: calc(3.6rem * var(--topf)); font-weight: 700; line-height: 1.2; padding: 0 4vw; transition: opacity 0.6s; }
+#gift .prompt { position: absolute; left: 0; right: 0; bottom: 6vh; transition: opacity 0.6s; }
+#gift .prompt span { display: inline-block; background: #FFD54A; color: #102033; font-size: calc(3.2rem * var(--topf)); font-weight: 800; padding: 1.1rem 2.6rem; border-radius: 4rem; }
+#gift .prompt.pulse span { animation: pulse 1.6s ease-in-out infinite; }
+@keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.07); } }
+#gift .hl { position: absolute; left: 0; right: 0; top: 20vh; font-weight: 800; line-height: 1.08; padding: 0 3vw; }
+#gift .hl .l1 { font-size: 7vw; color: #FFD54A; }
+#gift .hl .l2 { font-size: 5.6vw; color: #FFFFFF; margin-top: 1.2rem; }
+#gift .hl .wd { display: inline-block; white-space: nowrap; margin: 0 0.18em; }
+#gift .hl .ch { display: inline-block; transform: scale(0); animation: pop 0.55s cubic-bezier(0.3, 1.7, 0.5, 1) forwards; text-shadow: 0 0.35rem 0 rgba(0, 0, 0, 0.45); }
+@keyframes pop { 0% { transform: scale(0) rotate(-25deg); } 100% { transform: scale(1) rotate(0deg); } }
+#gift .from { position: absolute; left: 0; right: 0; top: 60vh; font-size: calc(3.6rem * var(--topf)); font-weight: 700; opacity: 0; transition: opacity 1.6s; }
+#gift .from.on { opacity: 1; }
+#gift .sleigh { position: absolute; top: 4vh; left: 0; width: 38vw; transform: translateX(-45vw); }
+#gift .sleigh.go { animation: sleigh 10s linear forwards; }
+@keyframes sleigh { 0% { transform: translateX(-45vw) translateY(4vh); } 50% { transform: translateX(45vw) translateY(-1vh); } 100% { transform: translateX(110vw) translateY(3vh); } }
+@media (max-aspect-ratio: 1/1) { #gift .hl { top: 16vh; } #gift .hl .l1 { font-size: 11vw; } #gift .hl .l2 { font-size: 8.5vw; } #gift .from { top: 56vh; } }
+@media (prefers-reduced-motion: reduce) { #gift .rays, #gift .box.wobble { animation: none; } }
 /* ---------- voice notes ---------- */
 .voice { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; text-align: center; }
 .voice .mic { width: 7rem; height: 7rem; color: var(--gold); }
@@ -326,6 +363,7 @@ body.gameband #greeting { right: 21%; white-space: normal; }
   <div id="viewFoot"><button class="btn" id="prevBtn"></button><div id="viewLabel"></div><button class="btn" id="nextBtn"></button></div>
 </div>
 <div id="cele" role="alert"></div>
+<div id="gift" role="dialog"></div>
 
 <script>
 (function () {
@@ -640,7 +678,7 @@ body.gameband #greeting { right: 21%; white-space: normal; }
   function maybeCelebrate() {
     if (DEMO && !params.cele) return;
     if (String(setting('celebrations', 'on')).toLowerCase() === 'off') return;
-    if (V.open || $('cele').className === 'on' || document.body.classList.contains('night')) return;
+    if (V.open || GIFT.on || $('cele').className === 'on' || document.body.classList.contains('night')) return;
     if (new Date().getHours() < 7) return;
     var wins = pendingWins();
     if (!wins.length) return;
@@ -676,6 +714,243 @@ body.gameband #greeting { right: 21%; white-space: normal; }
   function hideCelebration() {
     clearTimeout(state.celeTimer);
     $('cele').className = ''; $('cele').innerHTML = '';
+  }
+
+  /* ---------------- Christmas present: a one-time unwrapping show ----------------
+     Setting gift_reveal = any word (e.g. christmas2026) arms it: the frame shows a wrapped present until someone
+     taps it once. Change the word to arm it again. From Dec 1 to Jan 6 a triple tap on the top band replays the show. */
+  var GIFT = { on: false, raf: 0, parts: [], timers: [], ctx: null, ac: null, ready: false, last: 0 };
+  function giftWord() { return DEMO ? (params.gift ? 'demo' : '') : String(setting('gift_reveal', '') || '').trim(); }
+  function checkGift() {
+    var w = giftWord();
+    if (GIFT.on || !w || w.toLowerCase() === 'off') return;
+    var done = ''; try { done = localStorage.getItem('superscreen-unwrapped') || ''; } catch (e) {}
+    if (!DEMO && done === w) return;
+    showPresent();
+  }
+  function giftSvg() {
+    return '<svg viewBox="-60 -70 120 140" aria-hidden="true">'
+      + '<rect x="-46" y="-12" width="92" height="74" rx="5" fill="#1E5BD6"/>'
+      + '<rect x="-46" y="-12" width="92" height="12" fill="#174BB3"/>'
+      + '<rect x="-9" y="-12" width="18" height="74" fill="#FFD54A"/>'
+      + '<g id="lid"><rect x="-52" y="-30" width="104" height="20" rx="4" fill="#2A6CF0"/><rect x="-9" y="-30" width="18" height="20" fill="#FFD54A"/>'
+      + '<path d="M0 -30C-10 -52 -42 -58 -38 -40C-35 -28 -12 -30 0 -30Z" fill="#FFD54A"/><path d="M0 -30C10 -52 42 -58 38 -40C35 -28 12 -30 0 -30Z" fill="#FFD54A"/>'
+      + '<path d="M0 -30C-6 -46 -28 -50 -26 -40C-24 -33 -10 -31 0 -30Z" fill="#E6B52E"/><path d="M0 -30C6 -46 28 -50 26 -40C24 -33 10 -31 0 -30Z" fill="#E6B52E"/>'
+      + '<ellipse cx="0" cy="-31" rx="8" ry="6" fill="#FFE27A"/></g></svg>';
+  }
+  function sleighSvg() {
+    // A simple silhouette: three reindeer, a sleigh, and a trail of sparkles
+    var deer = function (x) {
+      return '<g transform="translate(' + x + ' 0)" fill="#FFD54A"><ellipse cx="0" cy="20" rx="16" ry="7"/><path d="M12 16L22 4L26 6L18 19Z"/><circle cx="24" cy="4" r="4"/>'
+        + '<path d="M22 0L18 -8M18 -8L14 -10M18 -8L19 -13M26 0L30 -8M30 -8L34 -10M30 -8L29 -13" stroke="#FFD54A" stroke-width="2" fill="none" stroke-linecap="round"/>'
+        + '<path d="M-12 24L-18 34M-6 25L-4 35M8 25L12 34M13 23L20 32" stroke="#FFD54A" stroke-width="3" stroke-linecap="round"/></g>';
+    };
+    return '<svg viewBox="0 -20 420 80" aria-hidden="true"><path d="M0 30Q20 26 40 32" stroke="rgba(255,255,255,.7)" stroke-width="2" fill="none" stroke-dasharray="2 8"/>'
+      + '<path d="M60 18C60 40 70 44 110 44H140C150 44 152 36 146 36H118C104 36 100 30 100 18Z" fill="#FFD54A"/>'
+      + '<path d="M66 18H100V30H72Z" fill="#E6B52E"/><circle cx="84" cy="8" r="9" fill="#FFFFFF"/><path d="M76 6L84 -8L92 6Z" fill="#FFFFFF"/>'
+      + '<path d="M140 30L190 24M190 24L250 24M250 24L310 24" stroke="rgba(255,213,74,.8)" stroke-width="1.5"/>' + deer(205) + deer(265) + deer(325) + '</svg>';
+  }
+  function giftNames() { var n = setting('greeting_names', ''); return n ? n : 'the two of you'; }
+  function showPresent() {
+    GIFT.on = true; GIFT.ready = false;
+    var el = $('gift');
+    el.innerHTML = '<canvas></canvas><div class="rays"></div>'
+      + '<div class="top">A Christmas present for<br>' + esc(giftNames()) + '</div>'
+      + '<div class="box wobble">' + giftSvg() + '</div>'
+      + '<div class="prompt pulse"><span>Tap the present to open it</span></div>';
+    el.className = 'on';
+    startCanvas(true);
+    el.onclick = function (e) { e.stopPropagation(); playShow(true); };
+  }
+  function playShow(fromBox) {
+    var el = $('gift'), w = giftWord();
+    clearGiftTimers();
+    GIFT.on = true; GIFT.ready = false;
+    try { if (w) localStorage.setItem('superscreen-unwrapped', w); } catch (e) {}
+    if (!fromBox) {
+      el.innerHTML = '<canvas></canvas><div class="rays"></div><div class="box">' + giftSvg() + '</div>';
+      el.className = 'on';
+      startCanvas(false);
+    }
+    el.onclick = function (e) { e.stopPropagation(); if (GIFT.ready) closeGift(); };
+    var box = el.querySelector('.box'), top = el.querySelector('.top'), prompt = el.querySelector('.prompt');
+    if (top) top.style.opacity = 0;
+    if (prompt) prompt.style.opacity = 0;
+    box.className = 'box shake';
+    jingle();
+    var cx = window.innerWidth / 2, cy = window.innerHeight * 0.5;
+    later(fromBox ? 900 : 300, function () {
+      el.querySelector('#lid').setAttribute('class', 'fly');
+      el.querySelector('.rays').className = 'rays on';
+      burst(cx, cy, 180, null);
+      box.className = 'box';
+    });
+    later(fromBox ? 1700 : 1100, function () { box.className = 'box gone'; burst(cx, cy + 40, 120, null); });
+    later(2000, function () {
+      var k = 0;
+      // Each word stays whole on its line; its letters pop in one after another
+      var line = function (txt, extra) {
+        return txt.split(' ').map(function (word) {
+          var w = '<span class="wd">';
+          for (var i = 0; i < word.length; i++) w += '<span class="ch" style="animation-delay:' + (k++ * 70 + extra) + 'ms">' + esc(word[i]) + '</span>';
+          return w + '</span>';
+        }).join('');
+      };
+      var html = '<div class="hl"><div class="l1">' + line('MERRY CHRISTMAS,', 0) + '</div><div class="l2">' + line(giftNames().toUpperCase() + '!', 200) + '</div></div>';
+      el.insertAdjacentHTML('beforeend', html);
+      el.querySelector('.rays').className = 'rays on dim';
+    });
+    for (var f = 0; f < 22; f++) later(2600 + f * 750, rocket);
+    later(4200, function () { el.insertAdjacentHTML('beforeend', '<div class="sleigh go">' + sleighSvg() + '</div>'); });
+    later(6500, function () {
+      el.insertAdjacentHTML('beforeend', '<div class="from">' + esc(setting('gift_from', '') || 'Love, Tom and family') + '</div>');
+      setTimeout(function () { var fr = el.querySelector('.from'); if (fr) fr.className = 'from on'; }, 50);
+    });
+    later(19000, function () {
+      GIFT.ready = true;
+      el.insertAdjacentHTML('beforeend', '<div class="prompt pulse"><span>Tap to see your new screen</span></div>');
+    });
+    later(60000, closeGift);
+  }
+  function later(ms, fn) { GIFT.timers.push(setTimeout(fn, ms)); }
+  function clearGiftTimers() { GIFT.timers.forEach(clearTimeout); GIFT.timers = []; }
+  function closeGift() {
+    clearGiftTimers();
+    GIFT.on = false;
+    cancelAnimationFrame(GIFT.raf);
+    if (GIFT.ac) { try { GIFT.ac.close(); } catch (e) {} GIFT.ac = null; }
+    $('gift').className = ''; $('gift').innerHTML = ''; $('gift').onclick = null;
+    GIFT.parts = [];
+  }
+
+  // Snow, twinkling stars, confetti and fireworks on one canvas (kept light for the frame's small graphics chip)
+  var GIFT_COLORS = ['#FFD54A', '#FFFFFF', '#E8413C', '#2FB55A', '#5AA9FF'];
+  function startCanvas(calm) {
+    var cv = $('gift').querySelector('canvas');
+    cv.width = window.innerWidth; cv.height = window.innerHeight;
+    GIFT.ctx = cv.getContext('2d');
+    GIFT.parts = [];
+    var W = cv.width, H = cv.height, i;
+    for (i = 0; i < 60; i++) GIFT.parts.push({ k: 'snow', x: Math.random() * W, y: Math.random() * H, r: 2 + Math.random() * 4, vy: 20 + Math.random() * 40, ph: Math.random() * 6 });
+    for (i = 0; i < 40; i++) GIFT.parts.push({ k: 'star', x: Math.random() * W, y: Math.random() * H * 0.6, r: 1 + Math.random() * 2, ph: Math.random() * 6 });
+    GIFT.last = 0;
+    cancelAnimationFrame(GIFT.raf);
+    GIFT.raf = requestAnimationFrame(giftFrame);
+  }
+  function burst(x, y, n, color) {
+    for (var i = 0; i < n && GIFT.parts.length < 650; i++) {
+      var a = color ? (i / n) * Math.PI * 2 : -Math.PI / 2 + (Math.random() - 0.5) * 2.6;
+      var sp = color ? 160 + Math.random() * 120 : 400 + Math.random() * 700;
+      GIFT.parts.push({ k: color ? 'spark' : 'conf', x: x, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 12,
+        c: color || GIFT_COLORS[i % GIFT_COLORS.length], life: color ? 1.4 + Math.random() * 0.5 : 9, age: 0, w: 10 + Math.random() * 8 });
+    }
+  }
+  function rocket() {
+    if (!GIFT.on) return;
+    var W = window.innerWidth, H = window.innerHeight;
+    GIFT.parts.push({ k: 'rocket', x: W * (0.12 + Math.random() * 0.76), y: H + 10, vy: -(H * 0.9 + Math.random() * H * 0.3), ty: H * (0.12 + Math.random() * 0.3), c: GIFT_COLORS[Math.floor(Math.random() * GIFT_COLORS.length)] });
+  }
+  function giftFrame(ts) {
+    if (!GIFT.on) return;
+    var g = GIFT.ctx, W = g.canvas.width, H = g.canvas.height;
+    var dt = GIFT.last ? Math.min(0.05, (ts - GIFT.last) / 1000) : 0.016;
+    GIFT.last = ts;
+    g.clearRect(0, 0, W, H);
+    var keep = [];
+    for (var i = 0; i < GIFT.parts.length; i++) {
+      var p = GIFT.parts[i];
+      if (p.k === 'star') {
+        p.ph += dt * 2; g.globalAlpha = 0.35 + 0.65 * Math.abs(Math.sin(p.ph));
+        g.fillStyle = '#FFFFFF'; g.beginPath(); g.arc(p.x, p.y, p.r, 0, 6.283); g.fill(); keep.push(p); continue;
+      }
+      if (p.k === 'snow') {
+        p.ph += dt; p.y += p.vy * dt; p.x += Math.sin(p.ph) * 12 * dt;
+        if (p.y > H + 10) { p.y = -10; p.x = Math.random() * W; }
+        g.globalAlpha = 0.85; g.fillStyle = '#FFFFFF'; g.beginPath(); g.arc(p.x, p.y, p.r, 0, 6.283); g.fill(); keep.push(p); continue;
+      }
+      if (p.k === 'rocket') {
+        p.y += p.vy * dt;
+        g.globalAlpha = 1; g.fillStyle = p.c; g.fillRect(p.x - 2, p.y, 4, 14);
+        if (p.y <= p.ty) burst(p.x, p.y, 56, p.c); else keep.push(p);
+        continue;
+      }
+      p.age += dt;
+      if (p.k === 'conf') { p.vy += 900 * dt; p.vx *= 0.985; p.vy *= 0.985; }
+      else { p.vy += 120 * dt; p.vx *= 0.97; p.vy *= 0.97; }
+      p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vr * dt;
+      if (p.age > p.life || p.y > H + 40) continue;
+      g.globalAlpha = p.k === 'spark' ? Math.max(0, 1 - p.age / p.life) : 1;
+      g.fillStyle = p.c;
+      if (p.k === 'spark') { g.beginPath(); g.arc(p.x, p.y, 3.2, 0, 6.283); g.fill(); }
+      else { g.save(); g.translate(p.x, p.y); g.rotate(p.rot); g.fillRect(-p.w / 2, -p.w / 4, p.w, p.w / 2); g.restore(); }
+      keep.push(p);
+    }
+    g.globalAlpha = 1;
+    GIFT.parts = keep;
+    GIFT.raf = requestAnimationFrame(giftFrame);
+  }
+
+  // "Jingle Bells" (James Lord Pierpont, 1857: public domain), played on bells with sleigh bells and a bass
+  function jingle() {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    var ac; try { ac = GIFT.ac = new AC(); } catch (e) { return; }
+    if (ac.resume) ac.resume();
+    var out = ac.createGain(); out.gain.value = 0.5; out.connect(ac.destination);
+    var Q = 0.27, t0 = ac.currentTime + 0.12;
+    var F = { C: 523.25, D: 587.33, E: 659.25, F: 698.46, G: 783.99 };
+    var tune = 'E1 E1 E2 E1 E1 E2 E1 G1 C1.5 D.5 E4 F1 F1 F1.5 F.5 F1 E1 E1 E.5 E.5 E1 D1 D1 E1 D2 G2 '
+      + 'E1 E1 E2 E1 E1 E2 E1 G1 C1.5 D.5 E4 F1 F1 F1.5 F.5 F1 E1 E1 E.5 E.5 G1 G1 F1 D1 C4';
+    function bell(f, t, len, vol) {
+      [[1, 1], [2.76, 0.35], [5.4, 0.12]].forEach(function (h) {
+        var o = ac.createOscillator(), g = ac.createGain();
+        o.type = 'sine'; o.frequency.value = f * h[0];
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol * h[1], t + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(0.5, len * 2.2));
+        o.connect(g); g.connect(out); o.start(t); o.stop(t + Math.max(0.6, len * 2.3));
+      });
+    }
+    var noise = ac.createBuffer(1, Math.floor(ac.sampleRate * 0.12), ac.sampleRate), nd = noise.getChannelData(0);
+    for (var i = 0; i < nd.length; i++) nd[i] = (Math.random() * 2 - 1) * (1 - i / nd.length);
+    function shake(t, vol) {
+      var s = ac.createBufferSource(), hp = ac.createBiquadFilter(), g = ac.createGain();
+      s.buffer = noise; hp.type = 'highpass'; hp.frequency.value = 6500; g.gain.value = vol;
+      s.connect(hp); hp.connect(g); g.connect(out); s.start(t);
+    }
+    function bass(f, t) {
+      var o = ac.createOscillator(), g = ac.createGain();
+      o.type = 'triangle'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.3, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + Q * 1.8);
+      o.connect(g); g.connect(out); o.start(t); o.stop(t + Q * 2);
+    }
+    var t = t0, beats = 0;
+    tune.split(' ').forEach(function (tok) {
+      var len = parseFloat(tok.slice(1)) * Q;
+      bell(F[tok[0]], t, len, 0.32);
+      t += len;
+    });
+    beats = Math.round((t - t0) / Q);
+    // Harmony by bar: C C C C | F C D G | C C C C | F C G C (root on beat 1, fifth on beat 3)
+    var roots = 'CCCCFCDGCCCCFCGC', R = { C: 130.81, D: 146.83, F: 174.61, G: 98.0 }, V = { C: 98.0, D: 110.0, F: 130.81, G: 146.83 };
+    for (var b = 0; b < beats; b++) {
+      var tb = t0 + b * Q, bar = roots[Math.floor(b / 4) % roots.length];
+      shake(tb, b % 2 ? 0.18 : 0.3);
+      shake(tb + Q / 2, 0.12);
+      if (b % 4 === 0) bass(R[bar], tb);
+      if (b % 4 === 2) bass(V[bar], tb);
+    }
+    bell(F.C * 2, t, 1.5, 0.25); bell(F.G, t, 1.5, 0.2);   // a final ring
+  }
+
+  // The special tap: three quick taps on the top band replay the show, December 1 to January 6
+  var bandTaps = [];
+  function bandTap() {
+    var now = new Date(), x = md(now);
+    if (!(x >= 1201 || x <= 106)) return;
+    var t = Date.now();
+    bandTaps = bandTaps.filter(function (s) { return t - s < 1500; });
+    bandTaps.push(t);
+    if (bandTaps.length >= 3 && !GIFT.on) { bandTaps = []; playShow(false); }
   }
 
   /* ---------------- family voice notes ---------------- */
@@ -1256,7 +1531,7 @@ body.gameband #greeting { right: 21%; white-space: normal; }
     });
   }
   function load() {
-    if (DEMO) { state.data = demoData(); state.lastOk = Date.now(); renderAll(); maybeCelebrate(); return; }
+    if (DEMO) { state.data = demoData(); state.lastOk = Date.now(); renderAll(); maybeCelebrate(); checkGift(); return; }
     var url = API + (API.indexOf('?') < 0 ? '?' : '&') + 'key=' + encodeURIComponent(KEY) + '&t=' + Date.now();
     fetch(url, { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (d) {
       if (!d || !d.ok) throw new Error((d && d.error) || 'bad response');
@@ -1273,6 +1548,7 @@ body.gameband #greeting { right: 21%; white-space: normal; }
       state.lastOk = Date.now();
       try { localStorage.setItem(STORE, JSON.stringify({ t: state.lastOk, d: d })); } catch (e) {}
       renderAll();
+      checkGift();
       loadEspn(false);
       prefetchVoice();
       maybeCelebrate();
@@ -1708,6 +1984,7 @@ body.gameband #greeting { right: 21%; white-space: normal; }
     if (v && v !== this && v.getAttribute('data-vid')) playNote(v.getAttribute('data-vid'));
   });
   $('cele').addEventListener('click', function (e) { e.stopPropagation(); hideCelebration(); });
+  $('band').addEventListener('click', bandTap);
   $('prevBtn').addEventListener('click', function () { step(-1); });
   $('nextBtn').addEventListener('click', function () { step(1); });
   $('agenda').addEventListener('click', function () { openView('calendar'); });
@@ -1730,6 +2007,7 @@ body.gameband #greeting { right: 21%; white-space: normal; }
   document.addEventListener('touchstart', function () { bumpIdle(); }, { passive: true });
   restoreCache();
   renderAll();
+  if (state.data) checkGift();   // straight away from the saved settings, before the network answers
   load();
   nextSlide();
   setInterval(load, REFRESH_MS);
