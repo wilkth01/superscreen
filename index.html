@@ -292,9 +292,10 @@ body.gameband #greeting { right: 21%; white-space: normal; }
 #gift { display: none; position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 60; overflow: hidden; text-align: center; color: #FFFFFF;
   background: radial-gradient(ellipse at 50% 45%, #1F3F78 0%, #0C1A33 70%, #070F1F 100%); }
 #gift.on { display: block; }
-#gift canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+#gift canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; }
+#gift .hl, #gift .from, #gift .prompt, #gift .top, #gift .box, #gift .sleigh { z-index: 2; }
 #gift .rays { position: absolute; left: 50%; top: 55%; width: 170vmax; height: 170vmax; margin: -85vmax 0 0 -85vmax; border-radius: 50%; opacity: 0;
-  background: repeating-conic-gradient(rgba(255, 213, 74, 0.20) 0deg 7deg, rgba(255, 213, 74, 0) 7deg 18deg); transition: opacity 1.2s; animation: spin 40s linear infinite; }
+  background: repeating-conic-gradient(rgba(255, 213, 74, 0.20) 0deg 7deg, rgba(255, 213, 74, 0) 7deg 18deg); transition: opacity 1.2s; }
 #gift .rays.on { opacity: 1; }
 #gift .rays.on.dim { opacity: 0.45; }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -827,28 +828,33 @@ body.gameband #greeting { right: 21%; white-space: normal; }
   var GIFT_COLORS = ['#FFD54A', '#FFFFFF', '#E8413C', '#2FB55A', '#5AA9FF'];
   function startCanvas(calm) {
     var cv = $('gift').querySelector('canvas');
-    cv.width = window.innerWidth; cv.height = window.innerHeight;
-    GIFT.ctx = cv.getContext('2d');
+    // Half resolution (a quarter of the pixels): the frame's small graphics chip keeps up, and the CSS stretches it
+    GIFT.res = 0.5;
+    cv.width = Math.round(window.innerWidth * GIFT.res); cv.height = Math.round(window.innerHeight * GIFT.res);
+    GIFT.ctx = cv.getContext('2d', { alpha: true });
     GIFT.parts = [];
     var W = cv.width, H = cv.height, i;
-    for (i = 0; i < 60; i++) GIFT.parts.push({ k: 'snow', x: Math.random() * W, y: Math.random() * H, r: 2 + Math.random() * 4, vy: 20 + Math.random() * 40, ph: Math.random() * 6 });
-    for (i = 0; i < 40; i++) GIFT.parts.push({ k: 'star', x: Math.random() * W, y: Math.random() * H * 0.6, r: 1 + Math.random() * 2, ph: Math.random() * 6 });
+    for (i = 0; i < 45; i++) GIFT.parts.push({ k: 'snow', x: Math.random() * W, y: Math.random() * H, r: 1 + Math.random() * 2, vy: 10 + Math.random() * 20, ph: Math.random() * 6 });
+    for (i = 0; i < 30; i++) GIFT.parts.push({ k: 'star', x: Math.random() * W, y: Math.random() * H * 0.6, r: 0.6 + Math.random(), ph: Math.random() * 6 });
     GIFT.last = 0;
     cancelAnimationFrame(GIFT.raf);
     GIFT.raf = requestAnimationFrame(giftFrame);
   }
-  function burst(x, y, n, color) {
-    for (var i = 0; i < n && GIFT.parts.length < 650; i++) {
+  function burst(x, y, n, color, inCanvas) {
+    var r = GIFT.res || 1;
+    if (!inCanvas) { x *= r; y *= r; }
+    n = Math.round(n * 0.65);
+    for (var i = 0; i < n && GIFT.parts.length < 380; i++) {
       var a = color ? (i / n) * Math.PI * 2 : -Math.PI / 2 + (Math.random() - 0.5) * 2.6;
-      var sp = color ? 160 + Math.random() * 120 : 400 + Math.random() * 700;
+      var sp = (color ? 160 + Math.random() * 120 : 400 + Math.random() * 700) * r;
       GIFT.parts.push({ k: color ? 'spark' : 'conf', x: x, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 12,
-        c: color || GIFT_COLORS[i % GIFT_COLORS.length], life: color ? 1.4 + Math.random() * 0.5 : 9, age: 0, w: 10 + Math.random() * 8 });
+        c: color || GIFT_COLORS[i % GIFT_COLORS.length], life: color ? 1.4 + Math.random() * 0.5 : 9, age: 0, w: (10 + Math.random() * 8) * r });
     }
   }
   function rocket() {
     if (!GIFT.on) return;
-    var W = window.innerWidth, H = window.innerHeight;
-    GIFT.parts.push({ k: 'rocket', x: W * (0.12 + Math.random() * 0.76), y: H + 10, vy: -(H * 0.9 + Math.random() * H * 0.3), ty: H * (0.12 + Math.random() * 0.3), c: GIFT_COLORS[Math.floor(Math.random() * GIFT_COLORS.length)] });
+    var W = GIFT.ctx.canvas.width, H = GIFT.ctx.canvas.height;
+    GIFT.parts.push({ k: 'rocket', x: W * (0.12 + Math.random() * 0.76), y: H + 5, vy: -(H * 0.9 + Math.random() * H * 0.3), ty: H * (0.12 + Math.random() * 0.3), c: GIFT_COLORS[Math.floor(Math.random() * GIFT_COLORS.length)] });
   }
   function giftFrame(ts) {
     if (!GIFT.on) return;
@@ -861,28 +867,29 @@ body.gameband #greeting { right: 21%; white-space: normal; }
       var p = GIFT.parts[i];
       if (p.k === 'star') {
         p.ph += dt * 2; g.globalAlpha = 0.35 + 0.65 * Math.abs(Math.sin(p.ph));
-        g.fillStyle = '#FFFFFF'; g.beginPath(); g.arc(p.x, p.y, p.r, 0, 6.283); g.fill(); keep.push(p); continue;
+        g.fillStyle = '#FFFFFF'; g.fillRect(p.x, p.y, p.r * 2, p.r * 2); keep.push(p); continue;
       }
       if (p.k === 'snow') {
-        p.ph += dt; p.y += p.vy * dt; p.x += Math.sin(p.ph) * 12 * dt;
+        p.ph += dt; p.y += p.vy * dt; p.x += Math.sin(p.ph) * 6 * dt;
         if (p.y > H + 10) { p.y = -10; p.x = Math.random() * W; }
-        g.globalAlpha = 0.85; g.fillStyle = '#FFFFFF'; g.beginPath(); g.arc(p.x, p.y, p.r, 0, 6.283); g.fill(); keep.push(p); continue;
+        g.globalAlpha = 0.85; g.fillStyle = '#FFFFFF'; g.fillRect(p.x, p.y, p.r * 2, p.r * 2); keep.push(p); continue;
       }
       if (p.k === 'rocket') {
         p.y += p.vy * dt;
-        g.globalAlpha = 1; g.fillStyle = p.c; g.fillRect(p.x - 2, p.y, 4, 14);
-        if (p.y <= p.ty) burst(p.x, p.y, 56, p.c); else keep.push(p);
+        g.globalAlpha = 1; g.fillStyle = p.c; g.fillRect(p.x - 1, p.y, 2, 7);
+        if (p.y <= p.ty) burst(p.x, p.y, 56, p.c, true); else keep.push(p);
         continue;
       }
       p.age += dt;
-      if (p.k === 'conf') { p.vy += 900 * dt; p.vx *= 0.985; p.vy *= 0.985; }
-      else { p.vy += 120 * dt; p.vx *= 0.97; p.vy *= 0.97; }
+      var gr = GIFT.res || 1;
+      if (p.k === 'conf') { p.vy += 900 * gr * dt; p.vx *= 0.985; p.vy *= 0.985; }
+      else { p.vy += 120 * gr * dt; p.vx *= 0.97; p.vy *= 0.97; }
       p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vr * dt;
       if (p.age > p.life || p.y > H + 40) continue;
       g.globalAlpha = p.k === 'spark' ? Math.max(0, 1 - p.age / p.life) : 1;
       g.fillStyle = p.c;
-      if (p.k === 'spark') { g.beginPath(); g.arc(p.x, p.y, 3.2, 0, 6.283); g.fill(); }
-      else { g.save(); g.translate(p.x, p.y); g.rotate(p.rot); g.fillRect(-p.w / 2, -p.w / 4, p.w, p.w / 2); g.restore(); }
+      if (p.k === 'spark') g.fillRect(p.x - 1.5, p.y - 1.5, 3, 3);
+      else { var cw = Math.abs(Math.cos(p.rot)) * p.w + 1; g.fillRect(p.x - cw / 2, p.y - p.w / 4, cw, p.w / 2); }
       keep.push(p);
     }
     g.globalAlpha = 1;
@@ -923,23 +930,28 @@ body.gameband #greeting { right: 21%; white-space: normal; }
       g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.3, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + Q * 1.8);
       o.connect(g); g.connect(out); o.start(t); o.stop(t + Q * 2);
     }
-    var t = t0, beats = 0;
-    tune.split(' ').forEach(function (tok) {
-      var len = parseFloat(tok.slice(1)) * Q;
-      bell(F[tok[0]], t, len, 0.32);
-      t += len;
-    });
-    beats = Math.round((t - t0) / Q);
+    // Note list with start times; built cheaply, then sound nodes are made one bar at a time (no freeze at the start)
+    var notes = [], t = 0;
+    tune.split(' ').forEach(function (tok) { var len = parseFloat(tok.slice(1)) * Q; notes.push({ f: F[tok[0]], at: t, len: len }); t += len; });
+    var beats = Math.round(t / Q), total = t;
     // Harmony by bar: C C C C | F C D G | C C C C | F C G C (root on beat 1, fifth on beat 3)
     var roots = 'CCCCFCDGCCCCFCGC', R = { C: 130.81, D: 146.83, F: 174.61, G: 98.0 }, V = { C: 98.0, D: 110.0, F: 130.81, G: 146.83 };
-    for (var b = 0; b < beats; b++) {
-      var tb = t0 + b * Q, bar = roots[Math.floor(b / 4) % roots.length];
-      shake(tb, b % 2 ? 0.18 : 0.3);
-      shake(tb + Q / 2, 0.12);
-      if (b % 4 === 0) bass(R[bar], tb);
-      if (b % 4 === 2) bass(V[bar], tb);
+    var bar = 0, ni = 0;
+    function scheduleBar() {
+      if (!GIFT.ac || GIFT.ac !== ac) return;
+      var from = bar * 4 * Q, to = from + 4 * Q;
+      while (ni < notes.length && notes[ni].at < to) { bell(notes[ni].f, t0 + notes[ni].at, notes[ni].len, 0.32); ni++; }
+      for (var b = bar * 4; b < bar * 4 + 4 && b < beats; b++) {
+        var tb = t0 + b * Q, root = roots[Math.floor(b / 4) % roots.length];
+        shake(tb, b % 2 ? 0.18 : 0.3); shake(tb + Q / 2, 0.12);
+        if (b % 4 === 0) bass(R[root], tb);
+        if (b % 4 === 2) bass(V[root], tb);
+      }
+      bar++;
+      if (bar * 4 < beats) GIFT.timers.push(setTimeout(scheduleBar, 4 * Q * 1000 - 300));
+      else { bell(F.C * 2, t0 + total, 1.5, 0.25); bell(F.G, t0 + total, 1.5, 0.2); }   // a final ring
     }
-    bell(F.C * 2, t, 1.5, 0.25); bell(F.G, t, 1.5, 0.2);   // a final ring
+    scheduleBar();
   }
 
   // The special tap: three quick taps on the top band replay the show, December 1 to January 6
