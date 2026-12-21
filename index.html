@@ -1287,7 +1287,9 @@ body.night #time { font-size: 9rem; }
     (d.leaders || []).forEach(function (tl) {
       var cats = (tl.leaders || []).filter(function (c) { return c.leaders && c.leaders[0]; }).slice(0, 3);
       if (!cats.length) return;
-      blocks.push({ html: '<div class="vblk"><div class="ghead">' + esc((tl.team && (tl.team.nickname || tl.team.shortDisplayName || tl.team.displayName)) || '') + ' leaders</div>'
+      var match = teams.filter(function (c) { return c.team && tl.team && String(c.team.id) === String(tl.team.id); })[0];
+      var tname = match ? nm(match) : ((tl.team && (tl.team.nickname || tl.team.shortDisplayName || tl.team.displayName)) || '');
+      blocks.push({ html: '<div class="vblk"><div class="ghead">' + esc(tname) + ' leaders</div>'
         + cats.map(function (c) {
           var L = c.leaders[0], who = (L.athlete && (L.athlete.displayName || L.athlete.shortName)) || '';
           return '<div class="glead"><b>' + esc(c.displayName || c.name || '') + ':</b> ' + esc(who) + ', ' + esc(L.displayValue || '') + '</div>';
