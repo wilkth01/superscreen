@@ -154,6 +154,7 @@ main { flex: 1 1 auto; display: flex; min-height: 0; padding: 0 1.2rem 0.3rem; }
 .team .hd { display: flex; align-items: center; justify-content: space-between; }
 .team .nm { font-size: 1.85rem; font-weight: 700; line-height: 1.2; min-width: 0; }
 .team .hd .pill { margin-left: 0.6rem; flex: 0 0 auto; }
+.team .ln .pill { margin: 0 0.5rem 0 0; vertical-align: 0.1em; }
 .team .ln { font-size: 1.65rem; line-height: 1.25; }
 .team .sc { font-weight: 700; }
 /* One-line rows (places, forecast days): wrap to two lines only when they don't fit */
@@ -630,8 +631,11 @@ body.night #time { font-size: 9rem; }
     return { pill: '', line: esc(relDay(d)) + (it.timeTBD ? '' : ' at ' + esc(timeStr(d))) + ', ' + opp };
   }
 
-  function teamHtml(it) {
+  // pillBelow: on the narrower home card the Won/Today/Live tag starts the second line,
+  // so long team names ("Penn State Women's Basketball") get the full width.
+  function teamHtml(it, pillBelow) {
     var b = sportBits(it);
+    if (pillBelow) return '<div class="team"><div class="hd"><span class="nm">' + esc(it.team) + '</span></div><div class="ln">' + b.pill + b.line + '</div></div>';
     return '<div class="team"><div class="hd"><span class="nm">' + esc(it.team) + '</span>' + b.pill + '</div><div class="ln">' + b.line + '</div></div>';
   }
   function placesList(d) {
@@ -721,8 +725,8 @@ body.night #time { font-size: 9rem; }
     if (spItems.length) {
       var list = sportsOrder(spItems).slice(0, 9);
       for (var i = 0; i < list.length; i += 3) {
-        info.push({ type: 'info', kind: 'sports', head: head(UI.scores, 'Scores and games'), rows: list.slice(i, i + 3).map(function (it) {
-          return teamHtml(it);
+        info.push({ type: 'info', kind: 'sports', head: head(UI.scores, 'Sports'), rows: list.slice(i, i + 3).map(function (it) {
+          return teamHtml(it, true);
         }) });
       }
     }
@@ -789,6 +793,9 @@ body.night #time { font-size: 9rem; }
       if (spill.length) state.slides.splice(state.slideIdx + 1, 0, { type: 'info', kind: slide.kind, head: slide.head, rows: spill,
         keys: keys ? spillKeys : null, place: keys ? spillKeys[0] : slide.place });
     }
+    // Last resort (very large text): shrink this one card a little rather than cut words off.
+    var z = 1;
+    while (el.scrollHeight > el.clientHeight + 2 && z > 0.86) { z -= 0.05; el.style.zoom = z; }
     done(true);
   }
 
@@ -1022,7 +1029,7 @@ body.night #time { font-size: 9rem; }
       sports: { items: [
         { team: 'Steelers', opponent: 'Ravens', homeAway: 'home', date: at(-1, 13), state: 'post', result: 'W', ourScore: '24', theirScore: '17' },
         { team: 'Pitt Basketball', opponent: 'Duke', homeAway: 'away', date: at(0, 23, 30), state: 'pre' },
-        { team: 'Pitt-Johnstown Wrestling', opponent: 'West Liberty', homeAway: 'home', date: at(-2, 19), state: 'post', resultText: 'Won 26-17' },
+        { team: 'UPJ Wrestling', opponent: 'West Liberty', homeAway: 'home', date: at(-2, 19), state: 'post', resultText: 'Won 26-17' },
         { team: 'Penn State Football', opponent: 'Kentucky', homeAway: '', date: at(4, 15, 30), state: 'pre' },
         { team: 'Penn State Wrestling', opponent: 'Iowa', homeAway: 'away', date: at(2, 20), state: 'pre' }
       ] },
