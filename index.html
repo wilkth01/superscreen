@@ -69,12 +69,38 @@ svg { display: block; }
   overflow: hidden;
   color: #FFFFFF;
 }
-#bandArt { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+#bandArt, #bandSky, #bandFx { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: hidden; }
+/* Live sky: colour follows the sun, the sun and moon move, weather drifts and falls.
+   Everything that moves is a transform or opacity change, so the frame's small chip only re-composites. */
+#bandFx { pointer-events: none; }
+#orb { position: absolute; left: 0; top: 0; transition: transform 10s linear, opacity 3s; will-change: transform; }
+#orb > div { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+#orb .rays { animation: spin 120s linear infinite; }
+#orb .halo { animation: halo 7s ease-in-out infinite alternate; }
+@keyframes halo { from { opacity: 0.55; transform: scale(0.92); } to { opacity: 1; transform: scale(1.08); } }
+.cl { position: absolute; left: -320px; top: 0; will-change: transform; animation: drift 100s linear infinite; }
+.cl svg { display: block; width: 100%; height: 100%; }
+@keyframes drift { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(calc(100vw + 340px), 0, 0); } }
+.fall40, .fall60, .fall90 { position: absolute; left: 0; right: 0; bottom: 0; will-change: transform; animation-timing-function: linear; animation-iteration-count: infinite; }
+.fall40 { top: -40px; animation-name: down40; animation-duration: 0.5s; }
+.fall60 { top: -60px; animation-name: down60; animation-duration: 6s; }
+.fall90 { top: -90px; animation-name: down90; animation-duration: 10s; }
+@keyframes down40 { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(0, 40px, 0); } }
+@keyframes down60 { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(0, 60px, 0); } }
+@keyframes down90 { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(0, 90px, 0); } }
+.bolt { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background: #FFFFFF; opacity: 0; animation: bolt 13s linear infinite; }
+@keyframes bolt { 0%, 90% { opacity: 0; } 90.6% { opacity: 0.32; } 91.4% { opacity: 0; } 92.4% { opacity: 0.22; } 93.2%, 100% { opacity: 0; } }
+.mist { position: absolute; left: -320px; will-change: transform; animation: drift 90s linear infinite; background: radial-gradient(ellipse at center, rgba(214,222,234,0.42) 0%, rgba(214,222,234,0) 70%); }
+.meteor { position: absolute; width: 110px; height: 2px; border-radius: 1px; background: linear-gradient(90deg, rgba(255,255,255,0), #FFFFFF); opacity: 0; animation: meteor 37s linear infinite; }
+@keyframes meteor { 0%, 95% { opacity: 0; transform: translate3d(0, 0, 0) rotate(16deg); } 95.4% { opacity: 1; } 97.4% { opacity: 0; transform: translate3d(190px, 54px, 0) rotate(16deg); } 100% { opacity: 0; transform: translate3d(190px, 54px, 0) rotate(16deg); } }
+.tw { animation: tw 3.2s ease-in-out infinite alternate; }
+@keyframes tw { from { opacity: 1; } to { opacity: 0.2; } }
 #greeting {
   position: absolute; left: 1.2rem; right: 45%; top: 0; bottom: 30%;
   display: flex; align-items: center;
   font-size: calc(1.85rem * var(--topf)); font-weight: 700; line-height: 1.1;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
 }
 
 /* ---------- Weather alert ---------- */
@@ -162,6 +188,9 @@ main { flex: 1 1 auto; display: flex; min-height: 0; padding: 0 1.2rem 0.3rem; }
 .team.one .hd { flex-wrap: wrap; align-items: baseline; }
 .team.one .nm + .nm { margin-left: auto; padding-left: 1rem; white-space: nowrap; }
 .team .w { font-weight: 400; }
+/* Team colour tags. The name always follows, so the colour is a bonus, never the only cue. */
+#greeting .tb { flex: 0 0 auto; font-size: 0.62em; margin-right: 0.55em; vertical-align: 0; }
+.tb { display: inline-block; min-width: 3.3em; margin-right: 0.45em; padding: 0.12em 0.3em 0.1em; border: 2px solid; border-radius: 0.35em; font-size: 0.66em; font-weight: 800; letter-spacing: 0.03em; line-height: 1.15; text-align: center; vertical-align: 0.16em; text-shadow: none; }
 
 .fc { display: flex; flex: 1 1 auto; min-height: 0; }
 .fc .col {
@@ -344,7 +373,7 @@ body.gameband #greeting { right: 21%; white-space: normal; }
 </head>
 <body>
 <div id="app">
-  <header id="band"><div id="bandArt"></div><div id="greeting"></div></header>
+  <header id="band"><div id="bandSky"></div><div id="orb"></div><div id="bandFx"></div><div id="bandArt"></div><div id="greeting"></div></header>
   <div id="alert" role="alert"></div>
   <section id="top">
     <div id="clock"><span id="time"></span><span id="ampm"></span></div>
@@ -507,32 +536,201 @@ body.gameband #greeting { right: 21%; white-space: normal; }
     halloween:    { sky: ['#3A1F46', '#22122A'], m: [pumpkin, star], c: ['#FF9A2E', '#FFE8A3'], greet: 'Happy Halloween', days: ['10-31'] },
     thanksgiving: { sky: ['#46301A', '#2B1D0F'], m: [leaf, pumpkin], c: ['#FFA24A', '#E8A766', '#FFD54A'], greet: 'Happy Thanksgiving' }
   };
-  function bandSvg(t) {
-    var cs = getComputedStyle(document.body);
-    var bg = cs.getPropertyValue('--bg').trim() || '#102033';
-    var back = cs.getPropertyValue('--ridge-back').trim() || '#1A3150';
-    var band = $('band');
-    var W = Math.max(400, Math.round(120 * band.clientWidth / Math.max(1, band.clientHeight)));
-    var motifs = '';
-    if (t.m.length) {
-      // Scatter motifs over the right part of the sky, above the ridgeline
-      var narrow = W < 1300;   // portrait: keep motifs clear of the greeting
-      var n = narrow ? 2 : Math.max(5, Math.round(W / 230)), x0 = W * (narrow ? 0.84 : 0.5);
-      if (t.x0) { x0 = W * t.x0; n = narrow ? 1 : 3; }
-      for (var i = 0; i < n; i++) {
-        var x = x0 + (W - x0 - 30) * (i + 0.5) / n;
-        var y = i % 2 ? 44 : 26;
-        var fn = t.m[i % t.m.length], col = t.c && t.c.length ? t.c[i % t.c.length] : '#FFFFFF';
-        motifs += fn(Math.round(x), y, i % 3 === 1 ? 2.2 : 2.8, col, (i * 47) % 360);
+  /* ---------------- live sky: time of day + weather ---------------- */
+  // The frame lives in Bedford, PA. Sun and moon positions are worked out here, so no extra data is needed.
+  var HOME_SKY = { lat: 40.0187, lon: -78.5039 };
+  function skyNow() {
+    var now = new Date();
+    if (DEMO && params.at) {   // ?at=18:40 previews the sky at another time of day
+      var m = /^(\d{1,2}):?(\d{2})?$/.exec(params.at);
+      if (m) now.setHours(+m[1], +(m[2] || 0), 0, 0);
+    }
+    return now;
+  }
+  function sunInfo(date) {
+    var rad = Math.PI / 180, d = (date.getTime() - 946728000000) / 86400000;
+    var g = (357.529 + 0.98560028 * d) * rad, q = 280.459 + 0.98564736 * d;
+    var L = (q + 1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g)) * rad, e = (23.439 - 0.00000036 * d) * rad;
+    var ra = Math.atan2(Math.cos(e) * Math.sin(L), Math.cos(L)), dec = Math.asin(Math.sin(e) * Math.sin(L));
+    var gmst = (18.697374558 + 24.06570982441908 * d) * 15 * rad;
+    var lha = gmst + HOME_SKY.lon * rad - ra;
+    lha = Math.atan2(Math.sin(lha), Math.cos(lha));
+    var lat = HOME_SKY.lat * rad;
+    var elev = Math.asin(Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(lha)) / rad;
+    var c = (Math.sin(-0.833 * rad) - Math.sin(lat) * Math.sin(dec)) / (Math.cos(lat) * Math.cos(dec));
+    var h0 = Math.acos(Math.max(-1, Math.min(1, c)));
+    var day = (lha + h0) / (2 * h0);                                         // 0 at sunrise, 1 at sunset
+    var night = (((lha - h0) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) / (2 * Math.PI - 2 * h0);   // 0 at sunset, 1 at sunrise
+    return { elev: elev, day: day, night: night, noon: 90 - Math.abs(HOME_SKY.lat - dec / rad) };
+  }
+  function moonPhase(date) { var p = ((date.getTime() - Date.UTC(2000, 0, 6, 18, 14)) / 86400000) / 29.530588853; return p - Math.floor(p); }
+
+  function hexRgb(h) { h = h.replace('#', ''); return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)]; }
+  function rgbHex(c) { return '#' + c.map(function (v) { v = Math.max(0, Math.min(255, Math.round(v))); return (v < 16 ? '0' : '') + v.toString(16); }).join(''); }
+  function mixHex(a, b, t) { var x = hexRgb(a), y = hexRgb(b); return rgbHex([0, 1, 2].map(function (i) { return x[i] + (y[i] - x[i]) * t; })); }
+  function lum(h) { var c = hexRgb(h).map(function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; }
+  // White greeting text needs at least 7:1 against the sky behind it (luminance 0.1 or less)
+  function keepDark(h) { var n = 0; while (lum(h) > 0.1 && n++ < 30) h = mixHex(h, '#000000', 0.06); return h; }
+
+  // Sky colour by the sun's height: [elevation, left (behind the words), right (toward the horizon glow)]
+  var SKY_STEPS = [[-90, '#060F22', '#0B1834'], [-12, '#0A1733', '#16224A'], [-6, '#182152', '#3E2D66'], [-1.5, '#232860', '#874858'],
+    [3, '#26376C', '#BD6C48'], [9, '#1D4880', '#4D84B6'], [25, '#174B87', '#3879BB'], [90, '#174B87', '#3879BB']];
+  function skyColors(elev, cloud) {
+    var i = 0;
+    while (i < SKY_STEPS.length - 2 && elev > SKY_STEPS[i + 1][0]) i++;
+    var a = SKY_STEPS[i], b = SKY_STEPS[i + 1], t = Math.max(0, Math.min(1, (elev - a[0]) / (b[0] - a[0])));
+    var left = mixHex(a[1], b[1], t), right = mixHex(a[2], b[2], t);
+    var light = Math.max(0, Math.min(1, (elev + 6) / 14));
+    var grey = mixHex('#131924', '#3A4655', light);
+    if (cloud) { left = mixHex(left, grey, cloud); right = mixHex(right, mixHex(grey, '#56657A', light), cloud); }
+    return [keepDark(left), right];
+  }
+  // What the weather looks like right now: cloud cover 0..1 and what (if anything) is falling
+  function skyWeather() {
+    var w = state.data && state.data.weather, code = okObj(w) && w.current ? Number(w.current.code) : 0;
+    if (DEMO && params.wxc != null && params.wxc !== '') code = Number(params.wxc);
+    var k = wx(code, true).k || 'sun';
+    var cloud = { sun: 0, partly: 0.22, cloud: 0.62, fog: 0.7, rain: 0.7, ice: 0.72, snow: 0.66, storm: 0.82 }[k];
+    return { k: k, code: code, cloud: cloud == null ? 0 : cloud, heavy: code === 65 || code === 82 || code === 75 || code === 86 || code === 67 || code >= 96 };
+  }
+  // Same "random" numbers every time, so stars and clouds don't jump about when the sky is redrawn
+  function seeded(i) { var x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
+
+  function drawSky(t, game, key, tr) {
+    var band = $('band'), bw = band.clientWidth, bh = band.clientHeight;
+    if (!bw || !bh) return;
+    var now = skyNow(), sun = sunInfo(now), w = skyWeather();
+    var W = Math.max(400, Math.round(120 * bw / bh)), narrow = W < 1300;
+    var night = sun.elev < -6;
+    var x0 = Math.max(narrow ? 0.80 : 0.5, Math.min(0.86, (tr || 0) + 0.05)), x1 = 0.96;
+    // Where the sun or moon sits (viewBox units: W wide, 120 tall; the ridgeline is around y 70-95)
+    var orb = null, ph = moonPhase(now), lit = (1 - Math.cos(2 * Math.PI * ph)) / 2;
+    if (!game) {
+      if (sun.elev > -2.5 && sun.day >= -0.03 && sun.day <= 1.03) orb = { kind: 'sun', f: sun.day, h: Math.max(0, sun.elev) / Math.max(20, sun.noon) };
+      else if (sun.elev < -5 && lit > 0.05) orb = { kind: 'moon', f: sun.night, h: Math.sin(Math.PI * Math.max(0, Math.min(1, sun.night))) };
+      if (orb) { orb.x = W * (x0 + (x1 - x0) * Math.max(0, Math.min(1, orb.f))); orb.y = 78 - orb.h * 56; }
+    }
+    var cols = game ? [t.sky[0], t.sky[1]] : skyColors(sun.elev, w.cloud);
+
+    var skyKey = key + '|' + Math.floor(now.getTime() / 300000) + '|' + w.k + '|' + bw + 'x' + bh + '|' + Math.round(x0 * 40);
+    if (skyKey !== state.bandKey) {
+      state.bandKey = skyKey;
+      var cs = getComputedStyle(document.body);
+      var bg = cs.getPropertyValue('--bg').trim() || '#102033';
+      var back = cs.getPropertyValue('--ridge-back').trim() || '#1A3150';
+      var defs = '<linearGradient id="sky" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="' + cols[0] + '"/><stop offset="0.42" stop-color="' + cols[0] + '"/><stop offset="1" stop-color="' + cols[1] + '"/></linearGradient>';
+      var extra = '';
+      // A warm glow on the horizon around sunrise and sunset
+      if (!game && sun.elev > -8 && sun.elev < 10) {
+        var gx = orb && orb.kind === 'sun' ? orb.x : W * (sun.day < 0.5 || sun.night > 0.5 ? x0 : x1);
+        var ga = (1 - Math.abs(sun.elev - 0.5) / 9.5) * (1 - w.cloud * 0.8);
+        defs += '<radialGradient id="glow"><stop offset="0" stop-color="#FFB46A" stop-opacity="' + Math.max(0, ga * 0.75).toFixed(2) + '"/><stop offset="1" stop-color="#FFB46A" stop-opacity="0"/></radialGradient>';
+        extra += '<ellipse cx="' + Math.round(gx) + '" cy="84" rx="' + Math.round(narrow ? W * 0.22 : W * 0.2) + '" ry="46" fill="url(#glow)"/>';
+      }
+      // Stars on clear nights, a few of them twinkling
+      if (!game && night && w.cloud < 0.5) {
+        var sx0 = x0 - 0.02, n = Math.max(4, Math.round(52 * (1 - sx0)));
+        for (var i = 0; i < n; i++) {
+          var x = W * (sx0 + (1 - sx0 - 0.01) * seeded(i)), y = 6 + 58 * seeded(i + 50), r = 0.7 + seeded(i + 99) * 1.1;
+          if (w.cloud > 0.1 && i % 2) continue;
+          extra += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + r.toFixed(2) + '" fill="#FFFFFF"' + (i % 3 === 0 ? ' class="tw" style="animation-delay:-' + (seeded(i + 7) * 3).toFixed(1) + 's"' : ' opacity="0.8"') + '/>';
+        }
+      }
+      // Seasonal decorations on the right, kept clear of the sun and moon
+      var motifs = '';
+      if (t.m.length) {
+        var mx0 = W * Math.max(narrow ? 0.84 : 0, x0), mn = Math.max(1, Math.round((W - mx0) / 230));
+        for (var j = 0; j < mn; j++) {
+          var mxp = mx0 + (W - mx0 - 30) * (j + 0.5) / mn, myp = j % 2 ? 44 : 26;
+          if (orb && Math.abs(mxp - orb.x) < 70) continue;
+          var fn = t.m[j % t.m.length], col = t.c && t.c.length ? t.c[j % t.c.length] : '#FFFFFF';
+          motifs += fn(Math.round(mxp), myp, j % 3 === 1 ? 2.2 : 2.8, col, (j * 47) % 360);
+        }
+      }
+      $('bandSky').innerHTML = '<svg viewBox="0 0 ' + W + ' 120" preserveAspectRatio="none" width="100%" height="100%" aria-hidden="true"><defs>' + defs + '</defs>'
+        + '<rect width="' + W + '" height="120" fill="url(#sky)"/>' + extra + motifs + '</svg>';
+      // Long, even ridges: Pennsylvania Ridge-and-Valley country. Drawn on top, so the sun sets behind them.
+      var ridgeBack = 'M0 120V84C120 80 220 70 340 68S520 66 600 72C690 78 760 86 860 80C960 74 1040 62 1200 64V120Z';
+      var ridgeFront = 'M0 120V100C90 98 160 92 260 90S430 92 520 97C600 101 700 102 800 95C900 89 1000 88 1100 92C1150 94 1180 95 1200 95V120Z';
+      $('bandArt').innerHTML = '<svg viewBox="0 0 ' + W + ' 120" preserveAspectRatio="none" width="100%" height="100%" aria-hidden="true">'
+        + '<g transform="scale(' + (W / 1200).toFixed(4) + ' 1)"><path d="' + ridgeBack + '" fill="' + back + '"/><path d="' + ridgeFront + '" fill="' + bg + '"/></g></svg>';
+    }
+
+    // Sun or moon: one element, moved by transform (it glides between the 10-second updates)
+    var el = $('orb'), size = Math.round(bh * 0.62);
+    var orbKey = orb ? orb.kind + (orb.kind === 'moon' ? Math.round(ph * 60) : '') + size : '';
+    if (orbKey !== state.orbKey) {
+      state.orbKey = orbKey;
+      el.style.width = el.style.height = size + 'px';
+      el.innerHTML = orb ? (orb.kind === 'sun' ? sunOrb() : moonOrb(ph)) : '';
+    }
+    if (orb) {
+      var px = orb.x / W * bw - size / 2, py = orb.y / 120 * bh - size / 2;
+      // Glide with the clock; jump when it's a new orb or the words changed width (no sliding across the text)
+      var jump = state.orbAt !== orbKey || state.orbPx == null || Math.abs(px - state.orbPx) > bw * 0.02;
+      state.orbPx = px;
+      if (jump) el.style.transition = 'none';
+      el.style.transform = 'translate3d(' + px.toFixed(1) + 'px,' + py.toFixed(1) + 'px,0)';
+      if (jump) { void el.offsetWidth; el.style.transition = ''; state.orbAt = orbKey; }
+      el.style.opacity = w.cloud >= 0.6 ? '0.35' : '1';
+    }
+
+    // Weather layer: rebuilt only when the weather or day/night changes, so the motion never restarts mid-drift
+    var fxKey = w.k + '|' + w.heavy + '|' + (night ? 'n' : 'd') + '|' + bw + 'x' + bh;
+    if (fxKey !== state.fxKey) { state.fxKey = fxKey; $('bandFx').innerHTML = fxHtml(w, night, bw, bh); }
+    // Clouds and rain fade out before they reach the words, so the text always sits on plain sky
+    var mask = 'linear-gradient(90deg, rgba(0,0,0,0) ' + Math.round((x0 - 0.04) * 100) + '%, #000 ' + Math.round((x0 + 0.04) * 100) + '%)';
+    if (state.fxMask !== mask) { state.fxMask = mask; var fx = $('bandFx'); fx.style.webkitMaskImage = mask; fx.style.maskImage = mask; }
+  }
+
+  function sunOrb() {
+    var rays = '';
+    for (var i = 0; i < 12; i++) rays += '<path transform="rotate(' + (i * 30) + ' 50 50)" d="M50 4L54 20H46Z" fill="#FFD54A" opacity="0.85"/>';
+    return '<div class="halo"><svg viewBox="0 0 100 100" width="100%" height="100%"><defs><radialGradient id="sunHalo"><stop offset="0.3" stop-color="#FFE38A" stop-opacity="0.6"/><stop offset="1" stop-color="#FFE38A" stop-opacity="0"/></radialGradient></defs><circle cx="50" cy="50" r="50" fill="url(#sunHalo)"/></svg></div>'
+      + '<div class="rays"><svg viewBox="0 0 100 100" width="100%" height="100%">' + rays + '</svg></div>'
+      + '<div><svg viewBox="0 0 100 100" width="100%" height="100%"><circle cx="50" cy="50" r="23" fill="#FFD54A"/><circle cx="50" cy="50" r="17" fill="#FFE47E"/></svg></div>';
+  }
+  // The moon with today's real phase: lit edge plus a curved shadow line
+  function moonOrb(ph) {
+    var r = 20, k = Math.cos(2 * Math.PI * ph), rx = Math.abs(k * r).toFixed(2);
+    var waxing = ph < 0.5, crescent = k > 0;
+    var d = 'M50 ' + (50 - r) + 'A' + r + ' ' + r + ' 0 0 1 50 ' + (50 + r) + 'A' + rx + ' ' + r + ' 0 0 ' + (crescent ? 0 : 1) + ' 50 ' + (50 - r) + 'Z';
+    return '<div class="halo"><svg viewBox="0 0 100 100" width="100%" height="100%"><defs><radialGradient id="moonHalo"><stop offset="0.3" stop-color="#DCE6FF" stop-opacity="0.35"/><stop offset="1" stop-color="#DCE6FF" stop-opacity="0"/></radialGradient></defs><circle cx="50" cy="50" r="46" fill="url(#moonHalo)"/></svg></div>'
+      + '<div><svg viewBox="0 0 100 100" width="100%" height="100%"><circle cx="50" cy="50" r="' + r + '" fill="#F4F1E3" opacity="0.14"/>'
+      + '<path d="' + d + '" fill="#F4F1E3"' + (waxing ? '' : ' transform="translate(100 0) scale(-1 1)"') + '/></svg></div>';
+  }
+
+  var CLOUD_BAND = 'M18 46C7 46 2 37 8 30C5 20 16 13 25 17C29 6 47 3 54 14C62 7 78 11 79 24C90 23 97 35 90 43C88 45 86 46 83 46Z';
+  function tile(w, h, body) { return "url('data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '">' + body + '</svg>') + "')"; }
+  function fxHtml(w, night, bw, bh) {
+    var out = '', k = w.k;
+    var nClouds = { sun: 0, partly: 2, cloud: 4, fog: 1, rain: 4, ice: 4, snow: 4, storm: 5 }[k] || 0;
+    var cc = night ? (k === 'partly' ? '#3C4866' : '#2A3243') : (k === 'partly' ? '#E4EBF4' : k === 'cloud' || k === 'fog' ? '#AEB9C7' : '#7D8898');
+    var co = night ? 0.85 : k === 'partly' ? 0.9 : 0.95;
+    for (var i = 0; i < nClouds; i++) {
+      var cw = Math.round(bh * (1.5 + seeded(i + 3) * 1.1)), dur = Math.round(95 + seeded(i + 11) * 70);
+      var top = Math.round(bh * (-0.2 + seeded(i + 21) * 0.32));
+      out += '<div class="cl" style="width:' + cw + 'px;height:' + Math.round(cw * 0.5) + 'px;top:' + top + 'px;animation-duration:' + dur + 's;animation-delay:-' + Math.round(dur * (i + seeded(i + 31)) / Math.max(1, nClouds)) + 's;opacity:' + co + '">'
+        + '<svg viewBox="0 0 100 50" preserveAspectRatio="none"><path d="' + CLOUD_BAND + '" fill="' + cc + '"/></svg></div>';
+    }
+    if (k === 'fog') {
+      for (var f = 0; f < 3; f++) {
+        var fd = 80 + f * 25;
+        out += '<div class="mist" style="top:' + Math.round(bh * (0.15 + f * 0.2)) + 'px;width:' + Math.round(bw * 0.55) + 'px;height:' + Math.round(bh * 0.55) + 'px;animation-duration:' + fd + 's;animation-delay:-' + Math.round(fd * f / 3) + 's"></div>';
       }
     }
-    // Long, even ridges: Pennsylvania Ridge-and-Valley country
-    var ridgeBack = 'M0 120V84C120 80 220 70 340 68S520 66 600 72C690 78 760 86 860 80C960 74 1040 62 1200 64V120Z';
-    var ridgeFront = 'M0 120V100C90 98 160 92 260 90S430 92 520 97C600 101 700 102 800 95C900 89 1000 88 1100 92C1150 94 1180 95 1200 95V120Z';
-    return '<svg viewBox="0 0 ' + W + ' 120" preserveAspectRatio="none" width="100%" height="100%" aria-hidden="true">'
-      + '<defs><linearGradient id="sky" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="' + t.sky[0] + '"/><stop offset="1" stop-color="' + t.sky[1] + '"/></linearGradient></defs>'
-      + '<rect width="' + W + '" height="120" fill="url(#sky)"/>' + motifs
-      + '<g transform="scale(' + (W / 1200).toFixed(4) + ' 1)"><path d="' + ridgeBack + '" fill="' + back + '"/><path d="' + ridgeFront + '" fill="' + bg + '"/></g></svg>';
+    if (k === 'rain' || k === 'storm' || k === 'ice') {
+      var rc = night ? 'rgba(170,195,235,0.65)' : 'rgba(205,225,255,0.75)';
+      var drops = '<g stroke="' + rc + '" stroke-width="1.3" stroke-linecap="round"><line x1="8" y1="1" x2="5" y2="11"/><line x1="28" y1="15" x2="25" y2="25"/><line x1="17" y1="28" x2="14" y2="38"/>' + (w.heavy ? '<line x1="36" y1="4" x2="33" y2="14"/><line x1="4" y1="20" x2="1" y2="30"/>' : '') + '</g>';
+      out += '<div class="fall40" style="background-image:' + tile(40, 40, drops) + ';opacity:' + (w.code >= 51 && w.code <= 55 ? 0.55 : 1) + '"></div>';
+    }
+    if (k === 'snow' || k === 'ice') {
+      out += '<div class="fall60" style="background-image:' + tile(60, 60, '<g fill="#FFFFFF" opacity="0.85"><circle cx="8" cy="10" r="1.7"/><circle cx="38" cy="24" r="1.3"/><circle cx="22" cy="44" r="1.9"/><circle cx="52" cy="53" r="1.2"/></g>') + '"></div>';
+      if (k === 'snow') out += '<div class="fall90" style="background-image:' + tile(90, 90, '<g fill="#FFFFFF"><circle cx="20" cy="28" r="2.6"/><circle cx="66" cy="70" r="2.3"/>' + (w.heavy ? '<circle cx="78" cy="12" r="2.5"/><circle cx="44" cy="52" r="2.1"/>' : '') + '</g>') + '"></div>';
+    }
+    if (k === 'storm') out += '<div class="bolt"></div>';
+    if (night && w.cloud < 0.3) out += '<div class="meteor" style="left:' + Math.round(bw * 0.58) + 'px;top:' + Math.round(bh * 0.12) + 'px"></div>';
+    return out;
   }
 
   function easter(y) {
@@ -586,7 +784,14 @@ body.gameband #greeting { right: 21%; white-space: normal; }
     if (/pirates/i.test(l)) return { bg: '#1B1A17', accent: '#FDB827' };
     if (/penn state/i.test(l)) return { bg: '#041E42', accent: '#FFFFFF' };
     if (/pitt|upj|johnstown/i.test(l)) return { bg: '#003594', accent: '#FFB81C' };
+    if (/golf|pga/i.test(l)) return { bg: '#0D3B27', accent: '#FFFFFF' };
     return { bg: '#102033', accent: '#FFD54A' };
+  }
+  function teamTag(label) {
+    var l = String(label || ''), c = teamStyle(l);
+    var t = /steelers/i.test(l) ? 'STEEL' : /pirates/i.test(l) ? 'BUCS' : /penn state/i.test(l) ? 'PSU'
+      : /upj|johnstown/i.test(l) ? 'UPJ' : /pitt/i.test(l) ? 'PITT' : /golf|pga/i.test(l) ? 'PGA' : l.replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase();
+    return t ? '<span class="tb" aria-hidden="true" style="background:' + c.bg + ';color:' + c.accent + ';border-color:' + c.accent + '">' + esc(t) + '</span>' : '';
   }
   function sportsItems() { var sp = state.data && state.data.sports; return okObj(sp) && Array.isArray(sp.items) ? sp.items : []; }
   function untilWords(ms) {
@@ -600,6 +805,7 @@ body.gameband #greeting { right: 21%; white-space: normal; }
   function vsWord(it) { return it.homeAway === 'away' ? ' at ' : ' vs. '; }
   // Today's games: a live one first, then the next to start. Several today: take turns every 20 seconds.
   function gameDay(now) {
+    if (DEMO && params.nogame) return null;
     var live = [], soon = [];
     sportsItems().forEach(function (it) {
       if (!it.date || !it.opponent) return;
@@ -620,9 +826,9 @@ body.gameband #greeting { right: 21%; white-space: normal; }
     }
     return { it: it, live: it.state === 'in', text: text };
   }
-  function gameTheme(team) {
-    var c = teamStyle(team);
-    return { sky: [c.bg, c.bg], m: [star], c: [c.accent, '#FFFFFF'], x0: 0.8 };
+  function gameTag(gd) {
+    var c = teamStyle(gd.it.team);
+    return '<span class="tb gt" style="background:' + c.bg + ';color:' + c.accent + ';border-color:' + c.accent + '">' + (gd.live ? 'LIVE' : 'GAME DAY') + '</span>';
   }
   // Shrink the band text a step at a time when it doesn't fit (long team names on narrow screens)
   function fitGreeting() {
@@ -646,10 +852,13 @@ body.gameband #greeting { right: 21%; white-space: normal; }
     var useGame = gd && (gd.live || (!msg && !holiday));
     var key = (useGame ? 'game:' + gd.it.team : name) + '|' + document.body.className;
     document.body.classList.toggle('gameband', !!useGame);
-    if (key !== state.bandKey) { $('bandArt').innerHTML = bandSvg(useGame ? gameTheme(gd.it.team) : THEMES[name]); state.bandKey = key; }
     var greet = holiday || (h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening');
-    $('greeting').textContent = useGame ? gd.text : msg ? msg : greet + (names ? ', ' + names : '');
+    // On game days the sky stays live; a tag in the team's colours marks the game
+    $('greeting').innerHTML = '<span id="gtxt">' + (useGame ? gameTag(gd) + esc(gd.text.replace(/^(Game day|Live): /, '')) : esc(msg ? msg : greet + (names ? ', ' + names : ''))) + '</span>';
     fitGreeting();
+    // Sun, moon, stars, decorations and weather all stay to the right of the words
+    var bw = $('band').clientWidth || 1, tr = ($('gtxt').getBoundingClientRect().right - $('band').getBoundingClientRect().left) / bw;
+    drawSky(THEMES[name], false, key, Math.max(0.2, Math.min(0.9, tr)));
   }
 
   /* ---------------- win celebration ---------------- */
@@ -1190,8 +1399,8 @@ body.gameband #greeting { right: 21%; white-space: normal; }
   // so long team names ("Penn State Women's Basketball") get the full width.
   function teamHtml(it, pillBelow) {
     var b = sportBits(it);
-    if (pillBelow) return '<div class="team"><div class="hd"><span class="nm">' + esc(it.team) + '</span></div><div class="ln">' + b.pill + b.line + '</div></div>';
-    return '<div class="team"><div class="hd"><span class="nm">' + esc(it.team) + '</span>' + b.pill + '</div><div class="ln">' + b.line + '</div></div>';
+    if (pillBelow) return '<div class="team"><div class="hd"><span class="nm">' + teamTag(it.team) + esc(it.team) + '</span></div><div class="ln">' + b.pill + b.line + '</div></div>';
+    return '<div class="team"><div class="hd"><span class="nm">' + teamTag(it.team) + esc(it.team) + '</span>' + b.pill + '</div><div class="ln">' + b.line + '</div></div>';
   }
   function placesList(d) {
     return (Array.isArray(d.places) ? d.places : []).filter(function (pl) { return pl && !pl.error && pl.current && pl.name; });
@@ -1943,6 +2152,7 @@ body.gameband #greeting { right: 21%; white-space: normal; }
     $('prevBtn').className = $('nextBtn').className = 'btn' + (n > 1 ? '' : ' off');
   }
 
+  if (DEMO) window.demoOpen = function (k) { openView(k); };   // for previews and tests only
   function openView(kind, slide) {
     var d = state.data || {};
     clearTimeout(state.slideTimer);
@@ -2034,7 +2244,7 @@ body.gameband #greeting { right: 21%; white-space: normal; }
   }, 60000);
   // Fresh start every night at about 3:15 AM: picks up page updates and clears memory.
   setInterval(function () { var n = new Date(); if (n.getHours() === 3 && n.getMinutes() === 15 && Date.now() - startedAt > 5 * 60000) location.reload(); }, 50000);
-  window.addEventListener('resize', function () { state.bandKey = ''; renderBand(); renderAgenda(); });
+  window.addEventListener('resize', function () { state.bandKey = ''; state.fxKey = ''; state.orbKey = ''; renderBand(); renderAgenda(); });
 })();
 </script>
 </body>
