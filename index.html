@@ -1626,15 +1626,34 @@ body.gameband #greeting { right: 21%; white-space: normal; }
     if (typeof v === 'object') return v.displayValue !== undefined ? v.displayValue : (v.value !== undefined ? String(v.value) : null);
     return String(v);
   }
+  // ESPN's short team page stopped letting web pages read it (December 2026). The schedule says when a game
+  // is on but leaves out the score, so live scores come from the day's scoreboard.
+  function espnDay(t) { return new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }).replace(/-/g, ''); }
+  function espnBoard(src, day) {   // teams in the same league share one request per round
+    var k = src + day, b = state.boards || (state.boards = {});
+    var all = /college-football/.test(src) ? '&groups=80&limit=400' : /college-basketball/.test(src) ? '&groups=50&limit=400' : '';
+    return b[k] || (b[k] = getJson(ESPN + src + '/scoreboard?dates=' + day + all).then(function (j) { return j.events || []; }));
+  }
   function espnTeam(t, min, max) {
     var base = ESPN + t.source + '/teams/' + t.id, byId = {};
-    var nextEv = getJson(base).then(function (j) {
-      ((j.team && j.team.nextEvent) || []).forEach(function (ev) { byId[ev.id] = ev; });
-    }).catch(function () {});   // optional: catches bowl and playoff games
-    var sched = getJson(base + '/schedule').then(function (j) {
-      (j.events || []).forEach(function (ev) { byId[ev.id] = ev; });
+    var add = function (j) { (j.events || []).forEach(function (ev) { byId[ev.id] = ev; }); return j; };
+    var gameState = function (ev) { var c = (ev.competitions || [])[0] || {}, st = (c.status && c.status.type) || (ev.status && ev.status.type) || {}; return st.state || 'pre'; };
+    var ready = getJson(base + '/schedule').then(add).then(function (j) {
+      // Regular season over: look for playoff games before ESPN switches the schedule over
+      var more = Object.keys(byId).some(function (k) { return gameState(byId[k]) !== 'post'; });
+      if (!more && j.season && j.season.type === 2) return getJson(base + '/schedule?seasontype=3').then(add).catch(function () {});
+    }).then(function () {
+      var now = Date.now();
+      return Promise.all(Object.keys(byId).filter(function (k) {
+        var st = gameState(byId[k]), tm = Date.parse(byId[k].date);
+        return st !== 'post' && tm - now < 20 * 60000 && now - tm < 9 * 3600000;
+      }).map(function (k) {
+        return espnBoard(t.source, espnDay(byId[k].date)).then(function (evs) {
+          evs.forEach(function (ev) { if (String(ev.id) === k) byId[k] = ev; });
+        }).catch(function () {});
+      }));
     });
-    return Promise.all([nextEv, sched]).then(function () {
+    return ready.then(function () {
       var out = [];
       Object.keys(byId).forEach(function (k) {
         var ev = byId[k], comp = (ev.competitions || [])[0];
@@ -1730,7 +1749,7 @@ body.gameband #greeting { right: 21%; white-space: normal; }
     if (!teams.length && !golfCfg) return;
     if (!force && state.espn && Date.now() - state.espn.t < 10 * 60000) return;
     if (state.espnBusy) return;
-    state.espnBusy = true;
+    state.espnBusy = true; state.boards = {};
     var now = Date.now(), min = now - (b.sports.daysBack || 3) * 86400000, max = now + (b.sports.daysAhead || 10) * 86400000;
     var items = [], errors = [], prev = state.espn || {};
     var jobs = teams.map(function (t) {
@@ -1743,7 +1762,7 @@ body.gameband #greeting { right: 21%; white-space: normal; }
     var golf = prev.golf;
     if (golfCfg) jobs.push(espnGolf(golfCfg).then(function (g) { golf = g; }).catch(function () {}));
     Promise.all(jobs).then(function () {
-      state.espnBusy = false;
+      state.espnBusy = false; state.boards = {};
       state.espn = { t: Date.now(), items: items, errors: errors, golf: golf };
       try { localStorage.setItem(STORE + ':espn', JSON.stringify(state.espn)); } catch (e) {}
       state.data = merged();
