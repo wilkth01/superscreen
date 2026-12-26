@@ -1782,7 +1782,27 @@ body.gameband #greeting { right: 21%; white-space: normal; }
           detail: st.shortDetail || st.detail || ''
         });
       });
-      return out;
+      // ESPN's schedule feed leaves the score blank while a game is being played (only the clock
+      // updates), so live games, and finished ones still missing a score, get it from the game summary.
+      var fix = out.filter(function (g) { return g.state === 'in' || (g.state === 'post' && (g.ourScore == null || g.ourScore === '')); });
+      return Promise.all(fix.map(function (g) {
+        return getJson(ESPN + t.source + '/summary?event=' + g.eid).then(function (sm) {
+          var c = sm && sm.header && sm.header.competitions && sm.header.competitions[0];
+          if (!c || !c.competitors) return;
+          c.competitors.forEach(function (x) {
+            var mine = String(x.id || (x.team && x.team.id)) === String(t.id);
+            var v = scoreVal(x.score);
+            if (v == null || v === '') return;
+            if (mine) g.ourScore = v; else g.theirScore = v;
+          });
+          var st2 = c.status && c.status.type;
+          if (st2) {
+            g.state = st2.state || g.state;
+            g.detail = st2.shortDetail || st2.detail || g.detail;
+            if (g.state === 'post' && !g.result) g.result = Number(g.ourScore) > Number(g.theirScore) ? 'W' : Number(g.ourScore) < Number(g.theirScore) ? 'L' : 'T';
+          }
+        }).catch(function () {});
+      })).then(function () { return out; });
     });
   }
   function golfNum(sc) { var v = String(sc || '').trim().toUpperCase(); if (v === 'E') return 0; var n = parseInt(v, 10); return isNaN(n) ? 999 : n; }
