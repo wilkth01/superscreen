@@ -920,6 +920,16 @@ body.gameband #greeting { right: 21%; white-space: normal; }
     if (String(setting('celebrations', 'on')).toLowerCase() === 'off') return;
     if (V.open || GIFT.on || $('cele').className === 'on' || document.body.classList.contains('night')) return;
     if (new Date().getHours() < 7) return;
+    // Birthdays: once each, the first time the screen is free after 7 AM on the day
+    var bdays = state.data && Array.isArray(state.data.birthdays) ? state.data.birthdays : [];
+    var seenB = loadSet('superscreen-celebrated'), dayKey = new Date().toDateString();
+    var dueB = bdays.filter(function (b) { return !seenB['bday|' + b.name + '|' + dayKey]; });
+    if (dueB.length) {
+      dueB.forEach(function (b) { seenB['bday|' + b.name + '|' + dayKey] = Date.now(); });
+      saveSet('superscreen-celebrated', seenB);
+      showBirthday(bdays);
+      return;
+    }
     var wins = pendingWins();
     if (!wins.length) return;
     var seen = loadSet('superscreen-celebrated');
@@ -946,6 +956,27 @@ body.gameband #greeting { right: 21%; white-space: normal; }
         + ';animation-duration:' + (5 + (k % 7) * 0.9).toFixed(1) + 's;animation-delay:-' + ((k * 1.7) % 8).toFixed(1) + 's"></i>';
     }
     html += '<div class="tap"><span class="panel" style="background:' + st.bg + ';padding:0.4rem 1.2rem">Tap anywhere to go back</span></div>';
+    el.innerHTML = html;
+    el.className = 'on';
+    clearTimeout(state.celeTimer);
+    state.celeTimer = setTimeout(hideCelebration, 3 * 60 * 1000);
+  }
+  function showBirthday(list) {
+    var bg = '#4A1D6E', gold = '#FFD54A', el = $('cele');
+    el.style.background = bg;
+    var html = '<div class="panel" style="background:' + bg + '">';
+    list.forEach(function (b, i) {
+      html += '<div class="big" style="color:' + gold + (i ? ';margin-top:1rem' : '') + '">' + esc(String(b.message).toUpperCase()) + '</div>';
+    });
+    var from = String(setting('gift_from', '') || '').trim();
+    if (from) html += '<div class="sub">' + esc(from) + '</div>';
+    html += '</div>';
+    var cols = [gold, '#FFFFFF', '#FF9EC2', '#9EC9FF'];
+    for (var k = 0; k < 40; k++) {
+      html += '<i class="' + (k % 4 === 0 ? 'c' : '') + '" style="left:' + ((k * 37) % 100) + 'vw;background:' + cols[k % cols.length]
+        + ';animation-duration:' + (5 + (k % 7) * 0.9).toFixed(1) + 's;animation-delay:-' + ((k * 1.7) % 8).toFixed(1) + 's"></i>';
+    }
+    html += '<div class="tap"><span class="panel" style="background:' + bg + ';padding:0.4rem 1.2rem">Tap anywhere to go back</span></div>';
     el.innerHTML = html;
     el.className = 'on';
     clearTimeout(state.celeTimer);
@@ -1985,6 +2016,7 @@ body.gameband #greeting { right: 21%; white-space: normal; }
       ].concat(params.gameday ? [{ team: 'Steelers', opponent: 'Panthers', homeAway: 'home', date: soonGame, state: 'pre' }] : [])
        .concat(params.live ? [{ team: "Penn State Women's Basketball", opponent: 'Purdue', homeAway: 'home', date: new Date(Date.now() - 3600000).toISOString(), state: 'in', ourScore: '48', theirScore: '41', detail: '3rd quarter, 4:12' }] : [])
        .concat(params.cele ? [{ team: "Pitt Women's Basketball", opponent: 'Duquesne', homeAway: 'home', date: new Date(Date.now() - 5 * 3600000).toISOString(), state: 'post', result: 'W', ourScore: '86', theirScore: '50' }] : []) },
+      birthdays: params.bday ? [{ name: 'Dad', message: 'Happy birthday, Dad!' }] : [],
       recipes: [
         { id: 'demo-r1', title: 'Chicken Pot Pie', from: 'Mom', added: new Date(Date.now() - 2 * 3600000).toISOString(), site: 'allrecipes.com', serves: '8', time: '1 hr 10 min', ok: true,
           ingredients: ['1 pound skinless, boneless chicken breast, cubed', '1 cup sliced carrots', '1 cup frozen green peas', '½ cup sliced celery', '⅓ cup butter', '⅓ cup chopped onion', '⅓ cup all-purpose flour', '½ teaspoon salt', '¼ teaspoon black pepper', '¼ teaspoon celery seed', '1 ¾ cups chicken broth', '⅔ cup milk', '2 (9 inch) unbaked pie crusts'],
